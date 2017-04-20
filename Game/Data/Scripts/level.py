@@ -56,7 +56,6 @@ class LevelSegment(object):
             del self.tiles[offset]
 
     def set_player_at(self, pos):
-        print(pos)
         min_id = max(0, pos - int(NUM_SEGMENTS / 2))
         max_id = pos + int(NUM_SEGMENTS / 2)
         while max_id not in self.tiles:

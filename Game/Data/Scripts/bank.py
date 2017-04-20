@@ -29,6 +29,7 @@ class Bank:
             return (0.0, 0.0)
 
         self._amt += amt
+
         for funct in self.onchange:
             funct(self, amt)
         if self.max_cap is not None and self.balance >= self.max_cap:

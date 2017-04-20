@@ -55,22 +55,9 @@ class Player(object):
 
     def update(self, timestep=1/60):
         '''Handles link between player's input and actions'''
-        self._update_angular(inputs.get_mouse_delta(), timestep)
         boost = bge.events.LEFTMOUSE in bge.logic.mouse.active_events
         slow = bge.events.RIGHTMOUSE in bge.logic.mouse.active_events
-        self._update_linear(boost, slow, timestep)
 
-        if self._hit_list:
-            for _obj, _pos, hit_normal in self._hit_list:
-                self.obj.applyForce(-hit_normal * timestep * defs.PLAYER_BOUNCE_FORCE, False)
-            self._hit_list = list()
-            self.shield.transaction(-timestep)
-
-    def _update_linear(self, boost, slow, timestep):
-        '''Handles player speed and motion'''
-        force_vec = mathutils.Vector([0, 0, 0])
-
-        # From the engines
         boost_amt, _ = self.boost.transaction(-timestep * boost)
         boost = -boost_amt / timestep  # How much boost succeeded in percent
         boost = boost * (defs.PLAYER_BOOST_FACTOR - 1) + 1  # Scaled properly
@@ -79,6 +66,21 @@ class Player(object):
         slow = -slow_amt / timestep  # How much boost succeeded in percent
         slow = slow * (defs.PLAYER_SLOW_FACTOR - 1) + 1  # Scaled properly
 
+        self._update_angular(inputs.get_mouse_delta(), slow, timestep)
+        self._update_linear(boost, slow, timestep)
+
+        if self._hit_list:
+            for _obj, _pos, hit_normal in self._hit_list:
+                self.obj.applyForce(-hit_normal * timestep * defs.PLAYER_BOUNCE_FORCE, False)
+            self._hit_list = list()
+            self.shield.transaction(-timestep)
+
+
+    def _update_linear(self, boost, slow, timestep):
+        '''Handles player speed and motion'''
+        force_vec = mathutils.Vector([0, 0, 0])
+
+        # From the engines
         delta = boost * slow
 
         force_vec.y += self.velocity * delta * defs.PLAYER_LINEAR_DAMPING_FACTOR
@@ -90,7 +92,7 @@ class Player(object):
         # Enact the forces
         self.obj.applyForce(force_vec * timestep, True)
 
-    def _update_angular(self, input_vec, timestep):
+    def _update_angular(self, input_vec, slow, timestep):
         '''Rotates the player'''
         torque_vec = mathutils.Vector([0, 0, 0])
 
@@ -99,7 +101,7 @@ class Player(object):
         torque_vec += mathutils.Vector([delta.y, 0.0, delta.x])
         torque_vec.y -= delta.x * defs.PLAYER_ROLL_FACTOR
         # So the ui sensitivity is ~0-100 we have an extra factor:
-        torque_vec *= defs.PLAYER_SENSITIVITY_FACTOR
+        torque_vec *= defs.PLAYER_SENSITIVITY_FACTOR * slow
 
         # Torque from damping:
         ang_vel = self.obj.localAngularVelocity

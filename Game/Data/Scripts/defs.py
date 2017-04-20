@@ -8,7 +8,7 @@ PLAYER_ROLL_FACTOR = 0.5 # Percent of steer
 
 PLAYER_BOOST_FACTOR = 3.0 # Speed increase from boost button
 PLAYER_BOOST_SECONDS = 5.0 # Max length of time the player can boost
-PLAYER_SHIELD_SECONDS = 5.0 # Max length of time the player can hit walls
+PLAYER_SHIELD_SECONDS = 1.0 # Max length of time the player can hit walls
 
 PLAYER_SLOW_FACTOR = 0.5
 PLAYER_SLOW_SECONDS = 5.0
