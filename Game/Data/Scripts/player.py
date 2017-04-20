@@ -1,0 +1,137 @@
+import bge
+import mathutils
+
+import inputs
+import bank
+import defs
+
+
+def init(cont):
+    '''Creates a player object - used for testing only'''
+    def die(_player):
+        print("Player is DEAD")
+
+    cont.owner['PLAYER'] = Player(cont.owner)
+    cont.owner['PLAYER'].shield.onempty.append(die)
+    cont.script = __name__ + '.run'
+
+
+
+def run(cont):
+    '''Updates the player object - in testing only'''
+    cont.owner['PLAYER'].update()
+
+
+class Player(object):
+    '''Represents the player controlled vehilcle'''
+    def __init__(self, spawn_obj):
+        self.obj = spawn_obj.scene.addObject('PlayerPhysics')
+        self.obj.worldTransform = spawn_obj.worldTransform
+        #self.light = bge.logic.addObject['Headlight']
+        #self.light.setParent(self.obj)
+        #self.light.worldTransform = spawn_obj.worldTransform
+        self.velocity = 6.0  # ~bu/s
+        self.boost = bank.Bank(
+            defs.PLAYER_BOOST_SECONDS,
+            0,
+            defs.PLAYER_BOOST_SECONDS
+        )
+        self.slow = bank.Bank(
+            defs.PLAYER_SLOW_SECONDS,
+            0,
+            defs.PLAYER_SLOW_SECONDS
+        )
+        self.shield = bank.Bank(
+            defs.PLAYER_SHIELD_SECONDS,
+            0,
+            defs.PLAYER_SHIELD_SECONDS
+        )
+
+        self._hit_list = list()
+        self.obj.collisionCallbacks.append(self._on_hit)
+
+        self.last_interface = None
+        self.level = None
+
+    def update(self, timestep=1/60):
+        '''Handles link between player's input and actions'''
+        self._update_angular(inputs.get_mouse_delta(), timestep)
+        boost = bge.events.LEFTMOUSE in bge.logic.mouse.active_events
+        slow = bge.events.RIGHTMOUSE in bge.logic.mouse.active_events
+        self._update_linear(boost, slow, timestep)
+
+        if self._hit_list:
+            for _obj, _pos, hit_normal in self._hit_list:
+                self.obj.applyForce(-hit_normal * timestep * defs.PLAYER_BOUNCE_FORCE, False)
+            self._hit_list = list()
+            self.shield.transaction(-timestep)
+
+    def _update_linear(self, boost, slow, timestep):
+        '''Handles player speed and motion'''
+        force_vec = mathutils.Vector([0, 0, 0])
+
+        # From the engines
+        boost_amt, _ = self.boost.transaction(-timestep * boost)
+        boost = -boost_amt / timestep  # How much boost succeeded in percent
+        boost = boost * (defs.PLAYER_BOOST_FACTOR - 1) + 1  # Scaled properly
+
+        slow_amt, _ = self.slow.transaction(-timestep * slow)
+        slow = -slow_amt / timestep  # How much boost succeeded in percent
+        slow = slow * (defs.PLAYER_SLOW_FACTOR - 1) + 1  # Scaled properly
+
+        delta = boost * slow
+
+        force_vec.y += self.velocity * delta * defs.PLAYER_LINEAR_DAMPING_FACTOR
+
+        # From drag
+        lin_vel = self.obj.localLinearVelocity
+        force_vec -= lin_vel * defs.PLAYER_LINEAR_DAMPING_FACTOR
+
+        # Enact the forces
+        self.obj.applyForce(force_vec * timestep, True)
+
+    def _update_angular(self, input_vec, timestep):
+        '''Rotates the player'''
+        torque_vec = mathutils.Vector([0, 0, 0])
+
+        # Torque from input:
+        delta = input_vec
+        torque_vec += mathutils.Vector([delta.y, 0.0, delta.x])
+        torque_vec.y -= delta.x * defs.PLAYER_ROLL_FACTOR
+        # So the ui sensitivity is ~0-100 we have an extra factor:
+        torque_vec *= defs.PLAYER_SENSITIVITY_FACTOR
+
+        # Torque from damping:
+        ang_vel = self.obj.localAngularVelocity
+        torque_vec -= ang_vel * defs.PLAYER_ANGULAR_DAMPING_FACTOR
+
+        # Torque from auto-leveling
+        # Cast ray down to floor and get normal
+        ray_start = self.obj.worldPosition
+        ray_end = ray_start + self.obj.getAxisVect([0, 0, -1.0])
+        hit, _pos, hit_normal = self.obj.rayCast(
+            ray_start,
+            ray_end,
+            10,
+            defs.GROUND_PROPERTY
+        )
+        if hit is not None:
+            up_axis = self.obj.getAxisVect([0, 0, 1.0])
+            rot_diff_global = hit_normal.cross(up_axis)
+            ori_inverted = self.obj.worldOrientation.inverted()
+            rot_diff_local = ori_inverted * rot_diff_global
+            torque_vec.y += rot_diff_local.y * defs.PLAYER_AUTOLEVELING_FACTOR
+
+        # Enact the torques
+        self.obj.applyTorque(torque_vec * timestep, True)
+
+    def _on_hit(self, *args):
+        '''Runs when the player hit's something.
+
+        We just store that it hit something - this prevents multiple hits in
+        the same frame from affecting the player many times'''
+        if 'INTERFACE' not in args[0]:
+            self._hit_list.append(args)
+        else:
+            if self.level is not None:
+                self.level.set_player_at(args[0]['OFFSET'])
