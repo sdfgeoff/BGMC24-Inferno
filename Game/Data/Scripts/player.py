@@ -50,6 +50,8 @@ class Player(object):
         self._hit_list = list()
         self.obj.collisionCallbacks.append(self._on_hit)
 
+        self.obj.scene.active_camera = self.obj.children['PlayerCamera']
+
         self.last_interface = None
         self.level = None
 
