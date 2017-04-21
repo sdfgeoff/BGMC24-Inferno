@@ -44,6 +44,7 @@ class Game(object):
         self.player.shield.onempty.append(self._end_game_callback)
         self.hud = hud.HUD(self.player)
         self.music = music.Music(cont)
+        self.sounds = music.Sounds(cont, self.player)
 
         self.filter2d = filter2d.SuperFilter(cont, self.player)
         self.filter2d.update()
@@ -109,10 +110,11 @@ class Game(object):
             #bge.logic.startGame(open_from_root('README.txt', death_path))
             bge.logic.restartGame()
 
-    def update(self, _cont):
+    def update(self, cont):
         self.player.update()
         self.filter2d.update()
         self.hud.update()
+        self.sounds.update(cont)
 
 
 def flicker(probability):
