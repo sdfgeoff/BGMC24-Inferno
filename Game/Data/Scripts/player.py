@@ -1,3 +1,5 @@
+import math
+
 import bge
 import mathutils
 
@@ -27,7 +29,7 @@ class Player(object):
     def __init__(self, spawn_obj):
         self.obj = spawn_obj.scene.addObject('PlayerPhysics')
         self.obj.worldTransform = spawn_obj.worldTransform
-        self.velocity = 4.0  # ~bu/s
+        self.velocity = 6.0  # ~bu/s
         self.boost = bank.Bank(
             0,
             0,
@@ -123,24 +125,43 @@ class Player(object):
         torque_vec -= ang_vel * defs.PLAYER_ANGULAR_DAMPING_FACTOR
 
         # Torque from auto-leveling
-        # Cast ray down to floor and get normal
-        ray_start = self.obj.worldPosition
-        ray_end = ray_start + self.obj.getAxisVect([0, 0, -1.0])
-        hit, _pos, hit_normal = self.obj.rayCast(
-            ray_start,
-            ray_end,
-            10,
-            defs.GROUND_PROPERTY
-        )
-        if hit is not None:
+        floor_normal = self.get_floor_normal()
+        if floor_normal is not None:
             up_axis = self.obj.getAxisVect([0, 0, 1.0])
-            rot_diff_global = hit_normal.cross(up_axis)
+            rot_diff_global = floor_normal.cross(up_axis)
             ori_inverted = self.obj.worldOrientation.inverted()
             rot_diff_local = ori_inverted * rot_diff_global
-            torque_vec.y += rot_diff_local.y * defs.PLAYER_AUTOLEVELING_FACTOR
+            torque_vec.y -= rot_diff_local.y * defs.PLAYER_AUTOLEVELING_FACTOR
 
         # Enact the torques
         self.obj.applyTorque(torque_vec * timestep, True)
+
+    def get_floor_normal(self):
+        # Cast ray down to floor and get normal
+        hit_normal = None
+        counter = 0
+        search_angle = 0
+        while hit_normal is None and counter < defs.PLAYER_MAX_FLOOR_RAYS:
+            counter += 1  # Prevent lockup
+
+            ray_start = self.obj.worldPosition
+            local_direction = [math.sin(search_angle), 0, -math.cos(search_angle)]
+            ray_end = ray_start + self.obj.getAxisVect(local_direction)
+            _hit, _pos, hit_normal = self.obj.rayCast(
+                ray_end,
+                ray_start,
+                10,
+                defs.GROUND_PROPERTY,
+                1,  # Return face normal
+                1,  # X-ray
+            )
+            # Search further away than down
+            search_angle += (counter % 2) * math.pi / defs.PLAYER_MAX_FLOOR_RAYS
+            search_angle *= -1
+
+        if hit_normal is not None:
+            return hit_normal
+        return None
 
     def _on_hit(self, *args):
         '''Runs when the player hit's something.
