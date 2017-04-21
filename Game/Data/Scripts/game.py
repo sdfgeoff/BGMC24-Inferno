@@ -70,8 +70,8 @@ class Game(object):
         if time_since_start > 0.7:
             self.player.shield.transaction(defs.PLAYER_SHIELD_SECONDS / 120)
 
-        self.hud.scene.objects['HelpTextTimeWarp'].visible = flicker(2.0 - time_since_start)
-        self.hud.scene.objects['HelpTextBoost'].visible = flicker(2.5 - time_since_start)
+        self.hud.scene.objects['HelpTextTimeWarp'].visible = flicker(2.8 - time_since_start)
+        self.hud.scene.objects['HelpTextBoost'].visible = flicker(3.0 - time_since_start)
         self.hud.scene.objects['HelpTextShield'].visible = flicker(3.5 - time_since_start)
 
         self.hud.low_shield.visible = False
@@ -85,6 +85,10 @@ class Game(object):
         if time_since_start > 4.0:
             self.hud.message_bar.add_message("GO")
             self.run = self.update
+
+            self.hud.scene.objects['HelpTextTimeWarp'].visible = False
+            self.hud.scene.objects['HelpTextBoost'].visible = False
+            self.hud.scene.objects['HelpTextShield'].visible = False
 
         inputs.center_mouse()
 
@@ -101,8 +105,9 @@ class Game(object):
         self.hud.update()
 
         if time.time() - self.death_time > 2.0:
-            death_path = 'Data/UI/EndGame.blend'
-            bge.logic.startGame(open_from_root('README.txt', death_path))
+            #death_path = 'Data/UI/EndGame.blend'
+            #bge.logic.startGame(open_from_root('README.txt', death_path))
+            bge.logic.restartGame()
 
     def update(self, _cont):
         self.player.update()
