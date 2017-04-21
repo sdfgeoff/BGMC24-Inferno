@@ -36,3 +36,7 @@ def get_mouse_delta():
     pos.y *= settings.get_setting('mouse_sensitivity_y')
 
     return pos
+
+
+def center_mouse():
+    bge.logic.mouse.position = (0.5, 0.5)

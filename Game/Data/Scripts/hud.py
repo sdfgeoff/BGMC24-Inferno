@@ -2,6 +2,7 @@ import bge
 import defs
 import time
 import math
+import mathutils
 
 bge.logic.addScene('HUD')
 
@@ -14,11 +15,16 @@ class HUD(object):
         self.left_indicator_a = self.scene.objects['LeftIndicatorA']
         self.left_indicator_b = self.scene.objects['LeftIndicatorB']
         self.right_indicator = self.scene.objects['RightIndicator']
+        self.velocity_indicator = self.scene.objects['VelocityText']
+        self.velocity_indicator.resolution = 2
         self.low_shield = self.scene.objects['LowShieldWarning']
         self.low_shield.visible = False
         self.left_indicator_a.color = [0.0] * 4
         self.left_indicator_b.color = [0.0] * 4
         self.right_indicator.color = [0.0] * 4
+
+        self.mask = self.scene.objects['Death']
+        self.mask.color = [0.0] * 4
 
         self.message_bar = MessageBar(self.scene.objects['MessageBar'])
 
@@ -29,7 +35,8 @@ class HUD(object):
         self.player.shield.onchange.append(self.shield)
         self.player.obj.collisionCallbacks.append(self.indicate_hit)
 
-        self.message_bar.add_message("Run from the fire....")
+        self.end_game = False
+
         self.indicators = list()
 
     def update(self):
@@ -39,6 +46,15 @@ class HUD(object):
         for indicator in self.indicators[:]:
             if indicator.update():
                 self.indicators.remove(indicator)
+
+        if self.end_game:
+            if self.mask.color.x > 0:
+                self.mask.color -= mathutils.Vector([0.01] * 3 + [1])
+        else:
+            if self.mask.color.x < 1.0:
+                self.mask.color += mathutils.Vector([0.02] * 3 + [1])
+
+        self.velocity_indicator.text = "{:>7.1f}".format(self.player.obj.localLinearVelocity.y * 10)
 
     def boost(self, _bank, amt):
         percent = _bank.balance / defs.PLAYER_BOOST_SECONDS
@@ -63,7 +79,7 @@ class HUD(object):
         self.right_indicator.color = [color_value] * 3 + [1.0]
 
     def indicate_hit(self, hit_obj, hit_pos, hit_normal):
-        if 'INTERFACE' not in hit_obj:
+        if 'INTERFACE' not in hit_obj and not self.end_game:
             _dist, _glob, local_direction = self.player.obj.getVectTo(hit_pos)
             angle = math.atan2(-local_direction.z, -local_direction.x)
             self.indicators.append(Indicator(self.scene, angle))
@@ -85,25 +101,22 @@ class MessageBar(object):
         self.obj = text_obj
         self.messages = list()
         self.obj.text = ''
+        self.obj.resolution = 3
 
     def add_message(self, message):
         self.messages.append((message, time.time()))
 
     def update(self):
         if self.messages:
-            out_str1 = ''
-            out_str1 += "{:^30}\n".format(self.messages[-1][0])
+            out_str = ''
+            num_chars = len(self.messages[-1][0])
 
-            out_str2 = ''
-            for char in out_str1:
-                if char == ' ':
-                    char = '  '
-                out_str2 += char
+            out_str += ' ' * math.ceil((22 - num_chars) * 1 + 0.5) + self.messages[-1][0]
 
-            if self.messages[0][1] < time.time() - 5.0:
+            if self.messages[0][1] < time.time() - defs.HUD_MESSAGE_TIME:
                 self.messages = self.messages[1:]
 
-            self.obj.text = out_str2
+            self.obj.text = out_str
         else:
             self.obj.text = ''
 

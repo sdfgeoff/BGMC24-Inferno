@@ -29,6 +29,8 @@ class SuperFilter(object):
         self.obj['streak_center_x'] = center_x + 0.5
         self.obj['streak_center_y'] = center_y + 0.5
 
+        self.obj['streak_length'] = self.player.obj.localLinearVelocity.y / 4.0
+
 
 
 def open_from_root(root_id, path):

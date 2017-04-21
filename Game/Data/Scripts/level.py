@@ -1,7 +1,7 @@
 import math
 
 
-NUM_SEGMENTS = 50
+NUM_SEGMENTS = 100
 
 
 def init(cont):
@@ -102,7 +102,7 @@ class RandomNumberGenerator(object):
     def get_at_offset(self, offset):
         '''returns the next random float'''
         import random
-        random.seed(offset)
+        random.seed(self.seed + offset)
         return random.random()  # For testing
 
 

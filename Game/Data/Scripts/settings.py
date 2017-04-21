@@ -4,6 +4,7 @@ DEFAULT_SETTINGS = {
     'mouse_deadzone': 0.002,
     'mouse_sensitivity_x': 50,
     'mouse_sensitivity_y': 50,
+    'music':True,
 }
 
 def get_setting(name):

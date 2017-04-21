@@ -9,12 +9,12 @@ import defs
 def init(cont):
     '''Creates a player object - used for testing only'''
     def die(_player):
+        '''Displays something when the player dies'''
         print("Player is DEAD")
 
     cont.owner['PLAYER'] = Player(cont.owner)
     cont.owner['PLAYER'].shield.onempty.append(die)
     cont.script = __name__ + '.run'
-
 
 
 def run(cont):
@@ -27,22 +27,19 @@ class Player(object):
     def __init__(self, spawn_obj):
         self.obj = spawn_obj.scene.addObject('PlayerPhysics')
         self.obj.worldTransform = spawn_obj.worldTransform
-        #self.light = bge.logic.addObject['Headlight']
-        #self.light.setParent(self.obj)
-        #self.light.worldTransform = spawn_obj.worldTransform
-        self.velocity = 6.0  # ~bu/s
+        self.velocity = 4.0  # ~bu/s
         self.boost = bank.Bank(
-            defs.PLAYER_BOOST_SECONDS,
+            0,
             0,
             defs.PLAYER_BOOST_SECONDS
         )
         self.slow = bank.Bank(
-            defs.PLAYER_SLOW_SECONDS,
+            0,
             0,
             defs.PLAYER_SLOW_SECONDS
         )
         self.shield = bank.Bank(
-            defs.PLAYER_SHIELD_SECONDS,
+            0,
             0,
             defs.PLAYER_SHIELD_SECONDS
         )
@@ -60,6 +57,21 @@ class Player(object):
         boost = bge.events.LEFTMOUSE in bge.logic.mouse.active_events
         slow = bge.events.RIGHTMOUSE in bge.logic.mouse.active_events
 
+        if not boost:
+            charge = defs.PLAYER_BOOST_SECONDS / defs.PLAYER_BOOST_REGEN_SECONDS
+            self.boost.transaction(charge * timestep)
+            # If the player isn't boosting, slowly increase speed.....
+            # I'm evil like that....
+            self.velocity += timestep / defs.SPEED_UP_TIME
+
+        if not slow:
+            charge = defs.PLAYER_SLOW_SECONDS / defs.PLAYER_SLOW_REGEN_SECONDS
+            self.slow.transaction(charge * timestep)
+
+        self.shield.transaction(
+            1 / defs.PLAYER_SHIELD_REGEN_SECONDS * timestep
+        )
+
         boost_amt, _ = self.boost.transaction(-timestep * boost)
         boost = -boost_amt / timestep  # How much boost succeeded in percent
         boost = boost * (defs.PLAYER_BOOST_FACTOR - 1) + 1  # Scaled properly
@@ -73,10 +85,10 @@ class Player(object):
 
         if self._hit_list:
             for _obj, _pos, hit_normal in self._hit_list:
-                self.obj.applyForce(-hit_normal * timestep * defs.PLAYER_BOUNCE_FORCE, False)
+                bounce = -hit_normal * defs.PLAYER_BOUNCE_FORCE
+                self.obj.applyForce(bounce * timestep, False)
             self._hit_list = list()
             self.shield.transaction(-timestep)
-
 
     def _update_linear(self, boost, slow, timestep):
         '''Handles player speed and motion'''
@@ -94,7 +106,7 @@ class Player(object):
         # Enact the forces
         self.obj.applyForce(force_vec * timestep, True)
 
-    def _update_angular(self, input_vec, slow, timestep):
+    def _update_angular(self, input_vec, _slow, timestep):
         '''Rotates the player'''
         torque_vec = mathutils.Vector([0, 0, 0])
 
@@ -103,7 +115,7 @@ class Player(object):
         torque_vec += mathutils.Vector([delta.y, 0.0, delta.x])
         torque_vec.y -= delta.x * defs.PLAYER_ROLL_FACTOR
         # So the ui sensitivity is ~0-100 we have an extra factor:
-        torque_vec *= defs.PLAYER_SENSITIVITY_FACTOR * slow
+        torque_vec *= defs.PLAYER_SENSITIVITY_FACTOR  # * slow
 
         # Torque from damping:
         ang_vel = self.obj.localAngularVelocity
