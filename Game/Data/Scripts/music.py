@@ -15,7 +15,7 @@ class Music(object):
             cont.activate(cont.actuators['Music'])
 
     def end_game(self):
-        self.act.pitch *= 0.9
+        self.act.pitch *= 0.95
 
 
 class Sounds(object):

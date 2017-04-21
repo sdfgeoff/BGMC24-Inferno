@@ -60,9 +60,6 @@ class Player(object):
         if not boost:
             charge = defs.PLAYER_BOOST_SECONDS / defs.PLAYER_BOOST_REGEN_SECONDS
             self.boost.transaction(charge * timestep)
-            # If the player isn't boosting, slowly increase speed.....
-            # I'm evil like that....
-            self.velocity += timestep / defs.SPEED_UP_TIME
 
         if not slow:
             charge = defs.PLAYER_SLOW_SECONDS / defs.PLAYER_SLOW_REGEN_SECONDS
@@ -74,6 +71,10 @@ class Player(object):
 
         boost_amt, _ = self.boost.transaction(-timestep * boost)
         boost = -boost_amt / timestep  # How much boost succeeded in percent
+        if not boost:
+            # If the player isn't boosting, slowly increase speed.....
+            # I'm evil like that....
+            self.velocity += timestep / defs.SPEED_UP_TIME
         boost = boost * (defs.PLAYER_BOOST_FACTOR - 1) + 1  # Scaled properly
 
         slow_amt, _ = self.slow.transaction(-timestep * slow)
