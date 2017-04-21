@@ -98,16 +98,18 @@ class Game(object):
     def _end_game_callback(self, *args):
         self.run = self.end_game
         self.hud.end_game = True
-        self.death_time = time.time()
-
+        if self.death_time is None:
+            self.death_time = time.time()
 
     def end_game(self, cont):
         self.music.end_game()
+        self.sounds.update(cont)
         self.hud.update()
 
         if time.time() - self.death_time > 2.0:
             #death_path = 'Data/UI/EndGame.blend'
             #bge.logic.startGame(open_from_root('README.txt', death_path))
+            print("HERE")
             bge.logic.restartGame()
 
     def update(self, cont):

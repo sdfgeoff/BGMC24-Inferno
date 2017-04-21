@@ -49,7 +49,7 @@ class Player(object):
 
         self.obj.scene.active_camera = self.obj.children['PlayerCamera']
 
-        self.last_interface = None
+        self.last_interface = 0
         self.level = None
 
     def update(self, timestep=1/60):
@@ -149,5 +149,11 @@ class Player(object):
         if 'INTERFACE' not in args[0]:
             self._hit_list.append(args)
         else:
+            offset = args[0]['OFFSET']
             if self.level is not None:
-                self.level.set_player_at(args[0]['OFFSET'])
+                self.level.set_player_at(offset)
+
+            if not offset >= self.last_interface:
+                # WRONG WAY!!!!!
+                self.shield.transaction(-1/10)
+            self.last_interface = offset

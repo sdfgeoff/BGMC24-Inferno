@@ -44,7 +44,7 @@ class Sounds(object):
             target = 0.0
         self.booster_amt = target * 0.1 + self.booster_amt * 0.9
         self.booster.volume = (self.booster_amt** 0.5) * 2.0
-        self.booster.pitch = 2.0 - self.booster_amt
+        self.booster.pitch = 3.0 - self.booster_amt * 2
 
     def update(self, cont):
         self.air.volume = self.player.obj.worldLinearVelocity.length / 8.0
