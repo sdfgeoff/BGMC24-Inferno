@@ -53,6 +53,7 @@ class Player(object):
 
         self.last_interface = 0
         self.level = None
+        self.distance = 0.0
 
     def update(self, timestep=1/60):
         '''Handles link between player's input and actions'''
@@ -85,6 +86,8 @@ class Player(object):
 
         self._update_angular(inputs.get_mouse_delta(), slow, timestep)
         self._update_linear(boost, slow, timestep)
+
+        self.distance += self.obj.localLinearVelocity.length / 100
 
         if self._hit_list:
             for _obj, _pos, hit_normal in self._hit_list:

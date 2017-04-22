@@ -16,7 +16,9 @@ class HUD(object):
         self.left_indicator_b = self.scene.objects['LeftIndicatorB']
         self.right_indicator = self.scene.objects['RightIndicator']
         self.velocity_indicator = self.scene.objects['VelocityText']
+        self.distance_indicator = self.scene.objects['DistanceText']
         self.velocity_indicator.resolution = 2
+        self.distance_indicator.resolution = 2
         self.low_shield = self.scene.objects['LowShieldWarning']
         self.low_shield.visible = False
         self.left_indicator_a.color = [0.0] * 4
@@ -36,6 +38,7 @@ class HUD(object):
         self.player.obj.collisionCallbacks.append(self.indicate_hit)
 
         self.end_game = False
+        self.sent_messages = list()
 
         self.indicators = list()
 
@@ -55,6 +58,31 @@ class HUD(object):
                 self.mask.color += mathutils.Vector([0.03] * 3 + [1])
 
         self.velocity_indicator.text = "{:>7.1f}".format(self.player.obj.localLinearVelocity.y * 10)
+        self.distance_indicator.text = "{:06.1f}".format(self.player.distance)
+
+
+        # Achievement Messages:
+
+        # Distance:
+        if self.player.distance > 1000 and self.player.distance < 1005:
+            self.message_bar.add_message("1000 meters")
+        if self.player.distance > 200 and self.player.distance < 205:
+            self.message_bar.add_message("200 meters")
+
+        # Speed:
+        if self.player.obj.localLinearVelocity.y * 10 > 200.0:
+            if 'jrbooster' not in self.sent_messages:
+                self.message_bar.add_message("Jr. Booster")
+                self.sent_messages.append('jrbooster')
+        if self.player.obj.localLinearVelocity.y * 10 > 300.0:
+            if 'freak' not in self.sent_messages:
+                self.message_bar.add_message("Speed Freak")
+                self.sent_messages.append('freak')
+        if self.player.obj.localLinearVelocity.y * 10 > 400.0:
+            if 'demon' not in self.sent_messages:
+                self.message_bar.add_message("Speed DEMON")
+                self.sent_messages.append('demon')
+
 
     def boost(self, _bank, amt):
         percent = _bank.balance / defs.PLAYER_BOOST_SECONDS
@@ -104,6 +132,9 @@ class MessageBar(object):
         self.obj.resolution = 3
 
     def add_message(self, message):
+        for existing in self.messages:
+            if existing[0] == message:
+                return  # Don't add existing messages, or even update the time
         self.messages.append((message, time.time()))
 
     def update(self):

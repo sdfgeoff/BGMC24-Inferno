@@ -1,3 +1,4 @@
+import time
 import random
 import os
 import bge
@@ -7,7 +8,6 @@ import player
 import level
 import hud
 import filter2d
-import time
 import defs
 import inputs
 import music
@@ -47,7 +47,7 @@ class Game(object):
         self.sounds = music.Sounds(cont, self.player)
 
         self.filter2d = filter2d.SuperFilter(cont, self.player)
-        self.filter2d.update()
+        self.filter2d.update(cont)
 
         # So that the HUD updates:
         self.player.slow.transaction(0.01)
@@ -60,7 +60,7 @@ class Game(object):
         self.death_time = None
         self.run = self.intro
 
-    def intro(self, _cont):
+    def intro(self, cont):
         '''Play pretty animations to get the player into the mood'''
         time_since_start = time.time() - self.time
 
@@ -94,6 +94,11 @@ class Game(object):
         inputs.center_mouse()
 
         self.hud.update()
+        self.filter2d.update(cont)
+        self.music.update()
+
+        if bge.events.ESCKEY in bge.logic.keyboard.active_events:
+            bge.logic.addScene('Menu')
 
     def _end_game_callback(self, *args):
         self.run = self.end_game
@@ -109,14 +114,18 @@ class Game(object):
         if time.time() - self.death_time > 2.0:
             #death_path = 'Data/UI/EndGame.blend'
             #bge.logic.startGame(open_from_root('README.txt', death_path))
-            print("HERE")
+
             bge.logic.restartGame()
 
     def update(self, cont):
         self.player.update()
-        self.filter2d.update()
+        self.filter2d.update(cont)
         self.hud.update()
         self.sounds.update(cont)
+        self.music.update()
+
+        if bge.events.ESCKEY in bge.logic.keyboard.active_events:
+            bge.logic.addScene('Menu')
 
 
 def flicker(probability):

@@ -11,7 +11,7 @@ uniform float fisheye_amt = 2.0;
 uniform float streak_center_y = 0.5;
 uniform float streak_center_x = 0.5;
 
-uniform float streak_offset;
+uniform float streak_offset = 0.0;
 
 float rand(float num){
     return 0.5 + 0.5 * fract(sin(num * 78.233) * 437585.5453);
