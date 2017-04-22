@@ -27,4 +27,4 @@ HUD_MESSAGE_TIME = 2.0
 
 
 ENABLE_INTRO = False
-SCORE_FILE = '//score.txt'
+SCORE_FILE = 'score.txt'
