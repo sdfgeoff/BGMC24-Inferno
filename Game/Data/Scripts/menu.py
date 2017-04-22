@@ -2,6 +2,7 @@ import bge
 import mathutils
 import settings
 import time
+import inputs
 
 MENU_TEXT = '''   MUSIC  [{}]  [{}]  POSTFX
 SOUNDS  [{}]  [{}]  SHADOWS
@@ -88,6 +89,7 @@ class Menu(object):
     def _resume(self, name):
         [s.resume() for s in bge.logic.getSceneList()]
         bge.render.showMouse(False)
+        inputs.center_mouse()
         self.scene.end()
 
     def _bool_button(self, name):
