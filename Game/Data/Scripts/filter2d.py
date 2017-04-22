@@ -2,13 +2,14 @@ import bge
 import os
 import settings
 import random
+import common
 
 class SuperFilter(object):
     '''Note that cont MUST have a 2D filter actuator'''
     def __init__(self, cont, player):
         self.cont = cont
 
-        filter_path = open_from_root('README.txt', 'Data/Textures/filter.frag')
+        filter_path = common.open_from_root('Data/Textures/filter.frag')
         self.filter_text = open(filter_path).read()
 
         self.player = player
@@ -56,16 +57,6 @@ class SuperFilter(object):
             cont.activate(self.actuator)
 
 
-
-
-def open_from_root(root_id, path):
-    current_path = bge.logic.expandPath('//')
-    while root_id not in os.listdir(current_path):
-        current_path = os.path.join(current_path, '..')
-        if len(current_path) < 5:
-            current_path = bge.logic.expandPath('//')
-            break
-    return os.path.join(current_path, path)
 
 
 

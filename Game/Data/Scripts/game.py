@@ -14,6 +14,8 @@ import inputs
 import music
 import score
 
+import common
+
 
 def init(cont):
     '''Starts the game'''
@@ -123,10 +125,9 @@ class Game(object):
         self.hud.update()
 
         if time.time() - self.death_time > 2.0:
-            #death_path = 'Data/UI/EndGame.blend'
-            #bge.logic.startGame(open_from_root('README.txt', death_path))
-
-            bge.logic.restartGame()
+            death_path = 'Data/UI/Score.blend'
+            bge.logic.startGame(common.open_from_root(death_path))
+            #bge.logic.restartGame()
 
     def update(self, cont):
         self.player.update()
@@ -142,16 +143,3 @@ class Game(object):
 
 def flicker(probability):
     return random.random() < probability
-
-
-
-
-def open_from_root(root_id, path):
-    '''Looks for a path relative to some ID file'''
-    current_path = bge.logic.expandPath('//')
-    while root_id not in os.listdir(current_path):
-        current_path = os.path.join(current_path, '..')
-        if len(current_path) < 5:
-            current_path = bge.logic.expandPath('//')
-            break
-    return os.path.join(current_path, path)

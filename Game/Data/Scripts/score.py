@@ -1,6 +1,7 @@
-import defs
-import bge
 import os
+import bge
+import defs
+import common
 
 ACHIEVEMENTS_LIST = [
     {'type': 'distance', 'data': 200, 'name': '200 meters', 'points': 2000},
@@ -21,6 +22,8 @@ class Achievements(object):
         self.player = player
         self.hud = hud
         self.completed = list()
+
+        bge.logic.globalDict['SCORES'] = self
 
         self._testers = {
             'distance': self._check_distance,
@@ -84,7 +87,7 @@ class Achievements(object):
 
 def get_best_score(current_score):
     try:
-        score = int(open(open_from_root('README.txt', defs.SCORE_FILE)).readline())
+        score = int(open(common.open_from_root(defs.SCORE_FILE)).readline())
     except:
         score = 0
 
@@ -92,19 +95,9 @@ def get_best_score(current_score):
     return score
 
 def save_score(val):
+    '''Saves the specified score to a file'''
     try:
-        open(open_from_root('README.txt', defs.SCORE_FILE), 'w').write(str(val))
+        open(common.open_from_root(defs.SCORE_FILE), 'w').write(str(val))
     except:
         pass
-
-
-def open_from_root(root_id, path):
-    '''Looks for a path relative to some ID file'''
-    current_path = bge.logic.expandPath('//')
-    while root_id not in os.listdir(current_path):
-        current_path = os.path.join(current_path, '..')
-        if len(current_path) < 5:
-            current_path = bge.logic.expandPath('//')
-            break
-    return os.path.join(current_path, path)
 
