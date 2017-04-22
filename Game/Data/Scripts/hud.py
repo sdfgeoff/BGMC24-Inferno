@@ -52,7 +52,7 @@ class HUD(object):
                 self.mask.color -= mathutils.Vector([0.01] * 3 + [1])
         else:
             if self.mask.color.x < 1.0:
-                self.mask.color += mathutils.Vector([0.02] * 3 + [1])
+                self.mask.color += mathutils.Vector([0.03] * 3 + [1])
 
         self.velocity_indicator.text = "{:>7.1f}".format(self.player.obj.localLinearVelocity.y * 10)
 
