@@ -91,4 +91,7 @@ def get_best_score(current_score):
     return score
 
 def save_score(val):
-    open(bge.logic.expandPath(defs.SCORE_FILE), 'w').write(str(val))
+    try:
+        open(bge.logic.expandPath(defs.SCORE_FILE), 'w').write(str(val))
+    except:
+        pass
