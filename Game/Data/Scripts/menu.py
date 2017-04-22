@@ -9,7 +9,7 @@ SOUNDS  [{}]  [{}]  SHADOWS
 Mouse Sensitivity:
 X:  <  {}  >        Y:  <  {}  >
 
-
+Mouse Invert  [{}]
 
 [ RESUME ]           [ QUIT ]'''
 
@@ -42,6 +42,7 @@ class Menu(object):
             '+mouse_sensitivity_x': self._int_button,
             '-mouse_sensitivity_y': self._int_button,
             '+mouse_sensitivity_y': self._int_button,
+            'invert_mouse_y': self._bool_button,
         }
 
         [s.suspend() for s in bge.logic.getSceneList() if s is not scene]
@@ -55,6 +56,7 @@ class Menu(object):
             disp_bool(settings.get_setting('shadows')),
             settings.get_setting('mouse_sensitivity_x'),
             settings.get_setting('mouse_sensitivity_y'),
+            disp_bool(settings.get_setting('invert_mouse_y')),
         )
 
 
