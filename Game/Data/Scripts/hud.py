@@ -3,6 +3,7 @@ import defs
 import time
 import math
 import mathutils
+import score
 
 bge.logic.addScene('HUD')
 
@@ -17,6 +18,10 @@ class HUD(object):
         self.right_indicator = self.scene.objects['RightIndicator']
         self.velocity_indicator = self.scene.objects['VelocityText']
         self.distance_indicator = self.scene.objects['DistanceText']
+        self.score_text = self.scene.objects['ScoreText']
+        self.score_bonus_text = self.scene.objects['ScoreBonusText']
+        self.score_end_text = self.scene.objects['EndScoreText']
+        self.score_end_text.text = ''
         self.velocity_indicator.resolution = 2
         self.distance_indicator.resolution = 2
         self.low_shield = self.scene.objects['LowShieldWarning']
@@ -35,6 +40,7 @@ class HUD(object):
         self.player.slow.onchange.append(self.slow)
         self.player.slow.onempty.append(self.slow_empty)
         self.player.shield.onchange.append(self.shield)
+        self.player.shield.onempty.append(self.on_death)
         self.player.obj.collisionCallbacks.append(self.indicate_hit)
 
         self.end_game = False
@@ -58,33 +64,18 @@ class HUD(object):
             if self.mask.color.x < 1.0:
                 self.mask.color += mathutils.Vector([0.03] * 3 + [1])
 
-        self.velocity_indicator.text = "{:>7.1f}".format(self.player.obj.localLinearVelocity.y * 10)
-        self.distance_indicator.text = "{:06.1f}".format(self.player.distance)
+            self.velocity_indicator.text = "{:>7.1f}".format(self.player.speed)
+            self.distance_indicator.text = "{:06.1f}".format(self.player.distance)
 
-
-        # Achievement Messages:
-
-        # Distance:
-        if self.player.distance > 1000 and self.player.distance < 1005:
-            self.message_bar.add_message("1000 meters")
-        if self.player.distance > 200 and self.player.distance < 205:
-            self.message_bar.add_message("200 meters")
-        if self.player.distance > 500 and self.player.distance < 505:
-            self.message_bar.add_message("500 meters")
-
-        # Speed:
-        if self.player.obj.localLinearVelocity.y * 10 > 200.0:
-            if 'jrbooster' not in self.sent_messages:
-                self.message_bar.add_message("Jr. Booster")
-                self.sent_messages.append('jrbooster')
-        if self.player.obj.localLinearVelocity.y * 10 > 300.0:
-            if 'freak' not in self.sent_messages:
-                self.message_bar.add_message("Speed Freak")
-                self.sent_messages.append('freak')
-        if self.player.obj.localLinearVelocity.y * 10 > 400.0:
-            if 'demon' not in self.sent_messages:
-                self.message_bar.add_message("Speed DEMON")
-                self.sent_messages.append('demon')
+    def on_death(self, *args):
+        current_score = self.score_text.text
+        best_score = score.get_best_score(self.score_text.text)
+        self.score_end_text.resolution = 2
+        self.score_end_text.text = "Score: {}\nBest:     {:05d}".format(current_score, best_score)
+        self.velocity_indicator.text = ''
+        self.distance_indicator.text = ''
+        self.score_bonus_text.text = ''
+        self.score_text.color = [1,1,1,1]
 
 
     def boost(self, _bank, amt):

@@ -23,5 +23,8 @@ PLAYER_SHIELD_REGEN_SECONDS = 60.0
 
 SPEED_UP_TIME = 15  # Seconds to speed up 1 bu
 
-
 HUD_MESSAGE_TIME = 2.0
+
+
+ENABLE_INTRO = False
+SCORE_FILE = '//score.txt'

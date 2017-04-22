@@ -12,6 +12,7 @@ import filter2d
 import defs
 import inputs
 import music
+import score
 
 
 def init(cont):
@@ -51,6 +52,7 @@ class Game(object):
         self.hud = hud.HUD(self.player)
         self.music = music.Music(cont)
         self.sounds = music.Sounds(cont, self.player)
+        self.achievements = score.Achievements(self.player, self.hud)
 
         self.filter2d = filter2d.SuperFilter(cont, self.player)
         self.filter2d.update(cont)
@@ -89,9 +91,12 @@ class Game(object):
             self.hud.message_bar.add_message("2")
         if time_since_start > 3.0 and time_since_start < 3.5:
             self.hud.message_bar.add_message("1")
-        if time_since_start > 4.0:
+        if time_since_start > 4.0 or not defs.ENABLE_INTRO:
             self.hud.message_bar.add_message("GO")
             self.run = self.update
+            self.player.boost.transaction(defs.PLAYER_BOOST_SECONDS)
+            self.player.slow.transaction(defs.PLAYER_SLOW_SECONDS)
+            self.player.shield.transaction(defs.PLAYER_SHIELD_SECONDS)
 
             self.hud.scene.objects['HelpTextTimeWarp'].visible = False
             self.hud.scene.objects['HelpTextBoost'].visible = False
@@ -129,6 +134,7 @@ class Game(object):
         self.hud.update()
         self.sounds.update(cont)
         self.music.update()
+        self.achievements.update()
 
         if bge.events.ESCKEY in bge.logic.keyboard.active_events:
             bge.logic.addScene('Menu')

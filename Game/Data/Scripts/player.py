@@ -54,6 +54,8 @@ class Player(object):
         self.last_interface = 0
         self.level = None
         self.distance = 0.0
+        self.speed = 0.0
+        self.min_shield = defs.PLAYER_SHIELD_SECONDS
 
     def update(self, timestep=1/60):
         '''Handles link between player's input and actions'''
@@ -88,6 +90,9 @@ class Player(object):
         self._update_linear(boost, slow, timestep)
 
         self.distance += self.obj.localLinearVelocity.length / 100
+        self.speed = self.obj.localLinearVelocity.y * 10
+
+        self.min_shield = min(self.shield.balance, self.min_shield)
 
         if self._hit_list:
             for _obj, _pos, hit_normal in self._hit_list:
