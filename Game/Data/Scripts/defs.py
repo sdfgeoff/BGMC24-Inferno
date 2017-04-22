@@ -26,5 +26,5 @@ SPEED_UP_TIME = 15  # Seconds to speed up 1 bu
 HUD_MESSAGE_TIME = 2.0
 
 
-ENABLE_INTRO = False
+ENABLE_INTRO = True
 SCORE_FILE = 'score.txt'
