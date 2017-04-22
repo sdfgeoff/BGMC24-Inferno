@@ -3,8 +3,8 @@ import mathutils
 import settings
 import time
 
-MENU_TEXT = '''   MUSIC  [{}]  [{}]  PostFX
-SOUNDS  [{}]  [{}]  BLOOM
+MENU_TEXT = '''   MUSIC  [{}]  [{}]  POSTFX
+SOUNDS  [{}]  [{}]  SHADOWS
 
 Mouse Sensitivity:
 X:  <  {}  >        Y:  <  {}  >
@@ -34,7 +34,7 @@ class Menu(object):
         self.action_dict = {
             'QuitButton': self._quit,
             'ResumeButton': self._resume,
-            'bloom': self._bool_button,
+            'shadows': self._bool_button,
             'postfx': self._bool_button,
             'sounds': self._bool_button,
             'music': self._bool_button,
@@ -52,7 +52,7 @@ class Menu(object):
             disp_bool(settings.get_setting('music')),
             disp_bool(settings.get_setting('postfx')),
             disp_bool(settings.get_setting('sounds')),
-            disp_bool(settings.get_setting('bloom')),
+            disp_bool(settings.get_setting('shadows')),
             settings.get_setting('mouse_sensitivity_x'),
             settings.get_setting('mouse_sensitivity_y'),
         )

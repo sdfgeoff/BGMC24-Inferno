@@ -10,8 +10,8 @@ SETTINGS = {
     'mouse_sensitivity_y': 50,
     'music':True,
     'sounds':True,
-    'postfx':False,
-    'bloom':True
+    'postfx':True,
+    'shadows':True
 }
 
 CALLBACKS = dict()
@@ -34,7 +34,7 @@ def set_setting(name, val):
 
 
 def save_settings():
-    json.dump(SETTINGS, open(open_from_root('README.txt', 'settings.conf'), 'w'))
+    json.dump(SETTINGS, open(open_from_root('README.txt', 'settings.conf'), 'w'), indent=2)
 
 
 def load_settings():

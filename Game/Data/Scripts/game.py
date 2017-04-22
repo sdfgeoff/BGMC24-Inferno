@@ -5,6 +5,7 @@ import bge
 
 
 import player
+import settings
 import level
 import hud
 import filter2d
@@ -29,6 +30,11 @@ class Game(object):
         self.scene = scene
         self.run = self.load
 
+        bge.render.setGLSLMaterialSetting('shadows', settings.get_setting('shadows'))
+        settings.set_callback('shadows', self._update_shadows)
+
+    def _update_shadows(self, name, val):
+        bge.render.setGLSLMaterialSetting('shadows', settings.get_setting('shadows'))
 
 
     def load(self, cont):

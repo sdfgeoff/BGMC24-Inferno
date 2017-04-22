@@ -1,7 +1,7 @@
 import math
 
 
-NUM_SEGMENTS = 100
+NUM_SEGMENTS = 70
 
 
 def init(cont):

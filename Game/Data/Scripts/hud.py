@@ -39,6 +39,7 @@ class HUD(object):
 
         self.end_game = False
         self.sent_messages = list()
+        self.time_of_last_indicator = 0
 
         self.indicators = list()
 
@@ -68,6 +69,8 @@ class HUD(object):
             self.message_bar.add_message("1000 meters")
         if self.player.distance > 200 and self.player.distance < 205:
             self.message_bar.add_message("200 meters")
+        if self.player.distance > 500 and self.player.distance < 505:
+            self.message_bar.add_message("500 meters")
 
         # Speed:
         if self.player.obj.localLinearVelocity.y * 10 > 200.0:
@@ -108,9 +111,11 @@ class HUD(object):
 
     def indicate_hit(self, hit_obj, hit_pos, hit_normal):
         if 'INTERFACE' not in hit_obj and not self.end_game:
-            _dist, _glob, local_direction = self.player.obj.getVectTo(hit_pos)
-            angle = math.atan2(-local_direction.z, -local_direction.x)
-            self.indicators.append(Indicator(self.scene, angle))
+            if time.time() - self.time_of_last_indicator > 0.3:
+                self.time_of_last_indicator = time.time()
+                _dist, _glob, local_direction = self.player.obj.getVectTo(hit_pos)
+                angle = math.atan2(-local_direction.z, -local_direction.x)
+                self.indicators.append(Indicator(self.scene, angle))
 
 class Indicator(object):
     def __init__(self, scene, angle):
