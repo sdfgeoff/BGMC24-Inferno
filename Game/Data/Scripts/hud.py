@@ -22,8 +22,10 @@ class HUD(object):
         self.score_bonus_text = self.scene.objects['ScoreBonusText']
         self.score_end_text = self.scene.objects['EndScoreText']
         self.score_end_text.text = ''
-        self.velocity_indicator.resolution = 2
-        self.distance_indicator.resolution = 2
+
+        self.velocity_indicator.resolution = 3
+        self.distance_indicator.resolution = 3
+        self.score_text.resolution = 3
         self.low_shield = self.scene.objects['LowShieldWarning']
         self.low_shield.visible = False
         self.left_indicator_a.color = [0.0] * 4
@@ -70,7 +72,7 @@ class HUD(object):
     def on_death(self, *args):
         current_score = self.score_text.text
         best_score = score.get_best_score(self.score_text.text)
-        self.score_end_text.resolution = 2
+        self.score_end_text.resolution = 3
         self.score_end_text.text = "Score: {}\nBest:     {:05d}".format(current_score, best_score)
         self.velocity_indicator.text = ''
         self.distance_indicator.text = ''
