@@ -12,6 +12,7 @@ class HUD(object):
         self.player = player
         self.scene = [s for s in bge.logic.getSceneList() if s.name == 'HUD'][0]
 
+        # Get all the various objects:
         self.direction_indicator = self.scene.objects['DirectionIndicator']
         self.left_indicator_a = self.scene.objects['LeftIndicatorA']
         self.left_indicator_b = self.scene.objects['LeftIndicatorB']
@@ -21,22 +22,30 @@ class HUD(object):
         self.score_text = self.scene.objects['ScoreText']
         self.score_bonus_text = self.scene.objects['ScoreBonusText']
         self.score_end_text = self.scene.objects['EndScoreText']
-        self.score_end_text.text = ''
+        self.low_shield = self.scene.objects['LowShieldWarning']
 
+        #Fix text resolutions
         self.velocity_indicator.resolution = 3
         self.distance_indicator.resolution = 3
         self.score_text.resolution = 3
-        self.low_shield = self.scene.objects['LowShieldWarning']
+        self.score_end_text.resolution = 3
+
+        # Set default values:
+        self.score_end_text.text = ''
         self.low_shield.visible = False
         self.left_indicator_a.color = [0.0] * 4
         self.left_indicator_b.color = [0.0] * 4
         self.right_indicator.color = [0.0] * 4
 
+        # The spawn/death effect:
         self.mask = self.scene.objects['Death']
         self.mask.color = [0.0] * 4
+        self.end_game = False
 
+        # The bar at the top used to display achievements:
         self.message_bar = MessageBar(self.scene.objects['MessageBar'])
 
+        # Configure callbacks:
         self.player.boost.onchange.append(self.boost)
         self.player.boost.onempty.append(self.boost_empty)
         self.player.slow.onchange.append(self.slow)
@@ -45,10 +54,8 @@ class HUD(object):
         self.player.shield.onempty.append(self.on_death)
         self.player.obj.collisionCallbacks.append(self.indicate_hit)
 
-        self.end_game = False
-        self.sent_messages = list()
+        # Collision direction indicators
         self.time_of_last_indicator = 0
-
         self.indicators = list()
 
     def update(self):
@@ -72,7 +79,6 @@ class HUD(object):
     def on_death(self, *args):
         current_score = self.score_text.text
         best_score = score.get_best_score(self.score_text.text)
-        self.score_end_text.resolution = 3
         self.score_end_text.text = "Score: {}\nBest:     {:05d}".format(current_score, best_score)
         self.velocity_indicator.text = ''
         self.distance_indicator.text = ''
