@@ -6,14 +6,17 @@ import common
 ACHIEVEMENTS_LIST = [
     {'type': 'distance', 'data': 200, 'name': '200 meters', 'points': 2000},
     {'type': 'distance', 'data': 500, 'name': '500 meters', 'points': 8000},
-    {'type': 'distance', 'data': 1000, 'name': '1000 meters', 'points': 20000},
-    {'type': 'distance', 'data': 1500, 'name': '1500 meters', 'points': 35000},
+    {'type': 'distance', 'data': 1000, 'name': '1000 meters', 'points': 15000},
+    {'type': 'distance', 'data': 1500, 'name': '1500 meters', 'points': 30000},
+    {'type': 'distance', 'data': 2000, 'name': '1500 meters', 'points': 40000},
     {'type': 'speed', 'data': 200, 'name': 'Jnr. Booster', 'points': 2000},
     {'type': 'speed', 'data': 250, 'name': 'Snr. Booster', 'points': 4000},
     {'type': 'speed', 'data': 300, 'name': 'Speed Freak', 'points': 10000},
     {'type': 'speed', 'data': 400, 'name': 'Speed DEMON', 'points': 20000},
+    {'type': 'speed', 'data': 500, 'name': 'Warp God', 'points': 30000},
     {'type': 'pheonix', 'data': (0.3, 0.9), 'name': 'Recovery', 'points': 15000},
-    {'type': 'pheonix', 'data': (0.1, 0.8), 'name': 'Pheonix', 'points': 30000}
+    {'type': 'pheonix', 'data': (0.1, 0.8), 'name': 'Pheonix', 'points': 30000},
+    {'type': 'pheonix', 'data': (0.01, 0.3), 'name': 'From the Ashes', 'points': 30000}
 ]
 
 
