@@ -10,7 +10,7 @@ class Bank:
 
     Check how much it has using the balance property
 
-    You can also set
+    You can also set caps on the minimum and maximum.
     '''
     def __init__(self, initial_reserve, min_cap=None, max_cap=None):
         self._amt = initial_reserve
@@ -78,7 +78,6 @@ def some_tests():
     test_bank.max_cap = 100
     assert test_bank.transaction(125) == (100, -25)
     assert test_bank.balance == 100
-
 
 
 if __name__ == '__main__':

@@ -1,8 +1,10 @@
-import bge
-import os
-import settings
 import random
+import os
+
+import bge
+import settings
 import common
+
 
 class SuperFilter(object):
     '''Note that cont MUST have a 2D filter actuator'''
@@ -31,10 +33,14 @@ class SuperFilter(object):
         self._enable_changed = False
         settings.set_callback('postfx', self._enable_filter)
 
-    def _enable_filter(self, _prop, value):
+    def _enable_filter(self, _prop, _value):
+        '''We need the controller to access the 2D filters, so we just store
+        that it has changed so the filter can be updated on the next update
+        pass'''
         self._enable_changed = True
 
     def update(self, cont):
+        '''Updates the filter with data from the player'''
         center_x, center_y = self.player.obj.localLinearVelocity.xz / 10.0
         self.obj['streak_center_x'] = center_x + 0.5
         self.obj['streak_center_y'] = center_y + 0.5
@@ -48,6 +54,7 @@ class SuperFilter(object):
             self.set_enabled(cont, new_val)
 
     def set_enabled(self, cont, mode):
+        '''Sets if the filter is currently in use or not'''
         if mode:
             self.actuator.mode = bge.logic.RAS_2DFILTER_CUSTOMFILTER
             self.actuator.shaderText = self.filter_text
@@ -55,8 +62,3 @@ class SuperFilter(object):
         else:
             self.actuator.mode = bge.logic.RAS_2DFILTER_DISABLED
             cont.activate(self.actuator)
-
-
-
-
-

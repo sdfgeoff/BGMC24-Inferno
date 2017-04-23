@@ -9,6 +9,7 @@ def init(cont):
     cont.owner['LEVEL'] = LevelSegment(1980, cont.owner)
     cont.script = __name__ + '.update'
 
+
 def update(cont):
     '''Forces the level on to the next segment'''
     cont.owner['LEVEL'].go_to_next_segment()
@@ -34,7 +35,7 @@ class LevelSegment(object):
         last_tile = self.tiles[offset - 1]
         last_exit = get_exits(last_tile)[0]
         tile_list = get_tiles_with_interface(self.scene, last_exit['interface'])
-        tile = rand_float_to_choice(self.rand_gen.get_at_offset(offset), tile_list)
+        tile = rand_float_to_choice(self.rand_gen.get(offset), tile_list)
         added_tile = self.scene.addObject(tile)
         added_interface = self.scene.addObject('Interface')
         added_interface.setParent(added_tile)
@@ -56,6 +57,7 @@ class LevelSegment(object):
             del self.tiles[offset]
 
     def set_player_at(self, pos):
+        '''Tells the level where the player currently is in the level'''
         min_id = max(0, pos - int(NUM_SEGMENTS / 2))
         max_id = pos + int(NUM_SEGMENTS / 2)
         while max_id not in self.tiles:
@@ -66,19 +68,18 @@ class LevelSegment(object):
                 self._remove_tile(self.get_smallest_tile_id())
 
     def get_biggest_tile_id(self):
+        '''Returns the offset of the frontmost tile'''
         keys = list(self.tiles.keys())
         return sorted(keys)[-1]
 
     def get_smallest_tile_id(self):
+        '''Returns the offset of the furthest back tile'''
         keys = list(self.tiles.keys())
         return sorted(keys)[1]
 
 
-
-
-
-
 def get_tiles_with_interface(scene, interface):
+    '''Returns a list of all tiles with a speciic interface'''
     tiles = list()
     for obj in scene.objectsInactive:
         if obj.parent is None:  # Not interested in exits
@@ -87,11 +88,10 @@ def get_tiles_with_interface(scene, interface):
                 tiles.append(obj)
     return tiles
 
+
 def get_exits(tile):
+    '''Returns a list of exits associated with the tile'''
     return [c for c in tile.children if 'interface' in c]
-
-
-
 
 
 class RandomNumberGenerator(object):
@@ -99,7 +99,7 @@ class RandomNumberGenerator(object):
     def __init__(self, seed):
         self.seed = seed
 
-    def get_at_offset(self, offset):
+    def get(self, offset):
         '''returns the next random float'''
         import random
         random.seed(self.seed + offset)

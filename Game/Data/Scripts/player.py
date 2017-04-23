@@ -153,7 +153,11 @@ class Player(object):
             counter += 1  # Prevent lockup
 
             ray_start = self.obj.worldPosition
-            local_direction = [math.sin(search_angle), 0, -math.cos(search_angle)]
+            local_direction = [
+                math.sin(search_angle),
+                0,
+                -math.cos(search_angle)
+            ]
             ray_end = ray_start + self.obj.getAxisVect(local_direction)
             _hit, _pos, hit_normal = self.obj.rayCast(
                 ray_end,

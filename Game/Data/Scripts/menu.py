@@ -80,7 +80,8 @@ class Menu(object):
             if hit is not None and hit.name in self.action_dict:
                 self.action_dict[hit.name](hit.name)
 
-    def _quit(self, _name):
+    @staticmethod
+    def _quit(_name):
         '''Quits the game'''
         bge.logic.endGame()
 

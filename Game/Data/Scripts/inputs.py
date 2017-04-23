@@ -39,4 +39,5 @@ def get_mouse_delta():
 
 
 def center_mouse():
+    '''Dumps the mouse cursor into the middle of the screen'''
     bge.logic.mouse.position = (0.5, 0.5)
