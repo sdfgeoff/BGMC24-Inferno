@@ -2,12 +2,12 @@
 
 GROUND_PROPERTY = 'GROUND'
 
-PLAYER_SENSITIVITY_FACTOR = 100
+PLAYER_SENSITIVITY_FACTOR = 60
 PLAYER_LINEAR_DAMPING_FACTOR = 300  # Essentially the slidyness sideways
-PLAYER_ANGULAR_DAMPING_FACTOR = 100  # How long turning takes to vanish
+PLAYER_ANGULAR_DAMPING_FACTOR = 30  # How long turning takes to vanish
 PLAYER_ROLL_FACTOR = 0.5  # Percent of steer
 
-PLAYER_AUTOLEVELING_FACTOR = 200
+PLAYER_AUTOLEVELING_FACTOR = 100
 PLAYER_MAX_FLOOR_RAYS = 16  # To find the floor normal
 
 PLAYER_BOOST_FACTOR = 3.0  # Speed increase from boost button
