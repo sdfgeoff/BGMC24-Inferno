@@ -1,5 +1,7 @@
 '''This is for non-user configurable properties'''
 
+ROOT_ID = 'README.txt'
+
 GROUND_PROPERTY = 'GROUND'
 
 PLAYER_SENSITIVITY_FACTOR = 60

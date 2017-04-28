@@ -3,16 +3,19 @@ import os
 import bge
 import mathutils
 
+import defs
 
-def open_from_root(path, root_id='README.txt'):
+
+def open_from_root(path, root_id=defs.ROOT_ID):
     '''Looks for a path relative to some ID file'''
-    current_path = bge.logic.expandPath('//')
-    while root_id not in os.listdir(current_path):
-        current_path = os.path.join(current_path, '..')
-        if len(current_path) < 5:
-            current_path = bge.logic.expandPath('//')
+    project_path = os.path.dirname(os.path.os.path.realpath(__file__))
+    while root_id not in os.listdir(project_path):
+        project_path = os.path.split(project_path)[0]
+        if len(project_path) < 4:
+            log.error("Unable to find root directory")
             break
-    return os.path.join(current_path, path)
+    
+    return os.path.join(project_path, path)
 
 
 def get_mouse_over(scene):
@@ -32,3 +35,7 @@ def get_mouse_over(scene):
     end_pos = start_pos - mathutils.Vector([0, 0, 1.0])
     hit, _, __ = scene.active_camera.rayCast(end_pos, start_pos, 40)
     return hit
+
+
+if __name__ == "__main__":
+    print(open_from_root(""))

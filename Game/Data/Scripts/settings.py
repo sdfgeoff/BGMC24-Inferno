@@ -2,6 +2,8 @@ import json
 import bge
 import os
 
+import common
+
 SETTINGS = {
     'invert_mouse_x': False,
     'invert_mouse_y': False,
@@ -34,25 +36,15 @@ def set_setting(name, val):
 
 
 def save_settings():
-    json.dump(SETTINGS, open(open_from_root('README.txt', 'settings.conf'), 'w'), indent=2)
+    json.dump(SETTINGS, open(common.open_from_root('settings.conf'), 'w'), indent=2)
 
 
 def load_settings():
     try:
-        new = json.load(open(open_from_root('README.txt', 'settings.conf'), 'r'))
+        new = json.load(open(common.open_from_root('settings.conf'), 'r'))
         SETTINGS.update(new)
     except:
         save_settings()
 
-
-
-def open_from_root(root_id, path):
-    current_path = bge.logic.expandPath('//')
-    while root_id not in os.listdir(current_path):
-        current_path = os.path.split(current_path)[0]
-        if len(current_path) < 5:
-            current_path = bge.logic.expandPath('//')
-            break
-    return os.path.join(current_path, path)
 
 load_settings()
