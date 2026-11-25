@@ -1,35 +1,49 @@
 # Inferno
 
-Fly a procedurally assembled tunnel, manage shields and boost, and survive as the speed rises. This Rust port uses miniquad for the window, input and graphics, OpenAL Soft and Web Audio for sound, and a shared fixed-step simulation on Linux and WebAssembly.
+Fly a procedurally assembled tunnel, manage shields and boost, and survive as the speed rises. Linux and WebGL2 share a Rust simulation, renderer and GLSL shaders. Blender supplies the artwork.
 
-## Play
+## Run and build
 
-1. **Linux** — run `./inferno` from the extracted Linux package. The executable includes its assets. It uses OpenGL, X11 and libopenal.so.1 on the tested machine.
-2. **Browser** — extract the web package and run `python3 -m http.server 8000` from its directory. Open `http://localhost:8000` in a browser with WebGL2 and a keyboard or mouse.
-3. Click or press Enter to start. Steer with the mouse or arrow keys. Hold the left mouse button or Space to boost, and the right mouse button or left Shift for time warp. Escape pauses and opens settings. The game saves settings and the best score locally.
-
-## Build
-
-Install stable Rust with rustup, Python 3 and the Linux OpenAL Soft runtime. From the repository root run:
+Install stable Rust through rustup, Python 3, and the Linux OpenAL Soft runtime (`libopenal.so.1`). The native window uses X11 and OpenGL. Exported assets are checked into Git, so a normal game build can start immediately.
 
 ```sh
 rustup target add --toolchain stable wasm32-unknown-unknown
+rustup component add --toolchain stable clippy rustfmt
+rustup run stable cargo run --locked
+tools/check.sh
 tools/build.sh
-rustup run stable cargo test --locked
+python3 -m http.server 8000 --directory dist/web
 ```
 
-The packages are written to `dist/linux/` and `dist/web/`. Serve the web directory as static files. The JavaScript adapters are copied from the crate versions pinned in Cargo.lock.
+Run `dist/linux/inferno` or open `http://localhost:8000` in a WebGL2 browser. Click or press Enter to start. Steer with the mouse or arrow keys. Hold left mouse or Space for boost, right mouse or left Shift for time warp. Escape opens Options.
 
-## Original artwork and gameplay
+## Edit and export artwork
 
-The original Blender game, scripts, textures, font and sound files are in `Game/`. The port uses the original start room and twelve tile meshes, their UVs and connector transforms. Rust handles tile selection, flight, triangle collision, shields, time warp, boost, scoring and achievements. The HUD meshes, resource arcs and font glyphs come from the original HUD scene. The port runs the original fullscreen filter with WebGL-compatible bindings. The tunnel material and shadow passes follow captures of Blender Player’s runtime GLSL. Collision response uses a sphere against the authored tunnel triangles.
+The three standalone scenes in `artwork/blender/` use **Blender 2.79b**. The menu uses that version’s GLSL material system. Keep the scene files together with the adjacent `artwork/textures/` directory so Blender can resolve the relative image and font paths.
 
-## Compare with Blender Player
+1. **Track.** In `track.blend`, duplicate an existing tile root **and its children**. Give the root the next consecutive integer custom property `tile_index`. Zero is the start room. The root origin is the entry frame and a child’s transform is the exit frame. The Blender game property `interface` is a single connector letter on those objects. Each exit needs at least one selectable tile with a matching entry. Keep faces as triangles or quads. The active UV layer supplies the material UVs and the optional `Noise` layer supplies the secondary coordinates. Material names containing `Lights`, `Caution` or `Fire` select those surfaces. A mesh child with the `GROUND` game property participates in flight auto-leveling. Ordering affects seeded course selection.
+2. **Cockpit.** Edit the named HUD meshes, vertex colors, UVs and the font on `DistanceText` in `hud.blend`. The exporter writes the visible shapes and printable ASCII glyphs with their advances. Runtime placement and animation live in `src/cockpit.rs`.
+3. **Menu.** Edit the panel, logo, light and camera in `menu.blend`. Dynamic labels live in `src/menu.rs`. The exporter renders the scene against white and black to recover opacity, including the black stripes. Menu export needs the matching `blenderplayer` executable and an X display supporting a 960×540 OpenGL window. An Xvfb display with Mesa works for headless builds.
+4. **Textures and audio.** Edit the JPEGs in `artwork/textures/`. Texture export produces the PNGs embedded by Rust. Audio is embedded directly from `assets/audio/`.
 
-1. Run `python3 tools/reference.py .work/reference` in the checkout. Launch the printed command with Blender Player 2.79b. The isolated game copy writes seed-42 flight telemetry and four screenshots into that directory.
-2. Run `dist/linux/inferno --reference-run` and press Enter for the same steering sequence. Use `--reference-tick=30` to freeze a frame. For boost and time warp, pass `--drives` to the Python script and `--reference-drives` to the port.
-3. Run `rustup run stable cargo test --locked` for the recorded position, speed, boost and time-warp checkpoints. Repeated wall contacts can accumulate differences from Bullet. The random streaks and impact sounds can also differ between runs.
+Install Pillow for the system Python. Point `BLENDER` at the 2.79b executable. The exporter finds `blenderplayer` beside it, or accepts `BLENDERPLAYER` as an override.
 
-The exported assets are checked in. With Blender 2.79b run `blender -b -noaudio -y Game/Data/Game/Game.blend -P tools/export_tiles.py` and `blender -b -noaudio -y Game/Data/Game/HUD.blend -P tools/export_hud.py`. Run `python3 tools/atlas.py` with Pillow installed for the textures.
+```sh
+export BLENDER=/path/to/blender-2.79b/blender
+python3 tools/export_assets.py track           # one target
+python3 tools/export_assets.py hud textures    # several targets
+python3 tools/export_assets.py                 # everything, including the menu
+python3 tools/export_assets.py --check         # rebuild and compare without replacing files
+```
 
-See [the original credits and licensing notes](Game/README.txt), including the author's note about redistribution of the music.
+Commit the edited sources and updated exports together. Export builds run in isolated directories under `.work/`. Rebuild the executable or WASM after changing an embedded asset.
+
+## Code and verification
+
+1. `src/game.rs` advances flight, collisions, boost, time warp and scoring at 60 Hz. `src/track.rs` loads and assembles tunnel pieces and queries their geometry.
+2. `src/render.rs` manages GPU resources and render passes. `src/shaders/` contains the shared vertex and fragment shaders. `src/cockpit.rs` and `src/menu.rs` construct the interface geometry.
+3. `src/main.rs` handles window events and input. `src/settings.rs` persists preferences. `src/audio.rs` drives OpenAL on Linux and Web Audio through `web/sound.js`.
+4. `tools/check.sh` checks Rust formatting, runs tests, and runs Clippy on Linux and WASM with warnings treated as errors. Physics tests compare against recorded Blender Player checkpoints. For visual comparisons, launch the native executable with `--reference-run`, `--reference-drives`, or `--reference-tick=30`.
+5. For historical comparisons, `git worktree add --detach ../inferno-reference 1620941` creates a separate checkout with the playable Blender original and its seeded reference script.
+
+Original artwork, font and soundtrack credits are in [CREDITS.txt](CREDITS.txt).

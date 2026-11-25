@@ -4,8 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-png="0.17"
-miniquad = "0.4"
 glam = "0.29"
+miniquad = "0.4"
+png = "0.17"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-audrey = {version="0.3", default-features=false, features=["ogg_vorbis","wav"]}
+audrey = { version = "0.3", default-features = false, features = ["ogg_vorbis", "wav"] }

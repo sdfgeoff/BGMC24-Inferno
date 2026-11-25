@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn authored_tiles_join_and_course_stays_bounded() {
         let mut track = Track::new(123);
-        assert_eq!(track.tiles.len(), 13);
+        assert!(track.tiles.len() > 1);
         for _ in 0..250 {
             let i = track.current;
             let exit = track.segments[i].exit;

@@ -4,10 +4,10 @@ use crate::{
 };
 
 const CLIPS: [&[u8]; 4] = [
-    include_bytes!("../Game/Data/Music/TheFatRat - Unity.ogg"),
-    include_bytes!("../Game/Data/Music/air.wav"),
-    include_bytes!("../Game/Data/Music/booster.wav"),
-    include_bytes!("../Game/Data/Music/collide.wav"),
+    include_bytes!("../assets/audio/TheFatRat - Unity.ogg"),
+    include_bytes!("../assets/audio/air.wav"),
+    include_bytes!("../assets/audio/booster.wav"),
+    include_bytes!("../assets/audio/collide.wav"),
 ];
 
 #[cfg(not(target_arch = "wasm32"))]

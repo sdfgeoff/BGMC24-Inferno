@@ -1,48 +1,99 @@
-"""Run with Blender 2.79b -b -noaudio -y Game/Data/Game/Game.blend -P tools/export_tiles.py."""
-import bpy, struct
-from mathutils import Matrix
+"""Export authored tunnel tiles in their stable course order (Blender 2.79b)."""
+
+import struct
 from pathlib import Path
 
-def prop(obj, key):
-    return obj.game.properties[key].value if key in obj.game.properties else None
+import bpy
+from mathutils import Vector
 
-def export(o, out):
-    dest = next(c for c in o.children if prop(c, 'interface'))
-    origin = o.matrix_world.inverted()
-    transform = origin * dest.matrix_world
-    entry = prop(o, 'interface') or 'A'
-    out.write(bytes([ord(entry), ord(prop(dest, 'interface'))]))
-    out.write(struct.pack('<16f', *(v for col in transform.col for v in col)))
-    verts = []
-    for part in [o] + [c for c in o.children if c.type == 'MESH' and not c.hide_render]:
-        local = origin * part.matrix_world
-        mesh = part.to_mesh(bpy.context.scene, True, 'PREVIEW')
+
+def prop(obj, key):
+    value = obj.game.properties.get(key)
+    return value.value if value else None
+
+
+def material_id(material):
+    name = material.name if material else ""
+    for label, index in (("Lights", 1), ("Caution", 2), ("Fire", 3)):
+        if label in name:
+            return index
+    return 0
+
+
+def vertices(root, part):
+    transform = root.matrix_world.inverted() * part.matrix_world
+    basis = transform.to_3x3()
+    mesh = part.to_mesh(bpy.context.scene, True, "PREVIEW")
+    try:
+        if any(len(p.vertices) > 4 for p in mesh.polygons):
+            raise ValueError("Triangulate n-gons before exporting " + part.name)
+        # Blender rotates some quad corners when tessellating. Match its
+        # ordering to retain the same diagonal for rendering and collisions.
         mesh.calc_tessface()
         uv = mesh.tessface_uv_textures.active
-        # Blender's GLSL materials receive the UV tangent and handedness per corner.
-        has_uv = bool(mesh.uv_layers.active)
-        if has_uv: mesh.calc_tangents()
-        tangents = {(poly.index, mesh.loops[i].vertex_index): (tuple(mesh.loops[i].tangent), mesh.loops[i].bitangent_sign) for poly in mesh.polygons for i in poly.loop_indices} if has_uv else {}
+        noise_uv = mesh.tessface_uv_textures.get("Noise")
+        if uv:
+            mesh.calc_tangents()
         for face in mesh.tessfaces:
-            mat = mesh.materials[face.material_index] if mesh.materials else None
-            name = mat.name if mat else ''
-            material = 2 if 'Caution' in name else 1 if 'Lights' in name else 3 if 'Fire' in name else 0
-            for i in ([0,1,2] if len(face.vertices)==3 else [0,1,2,0,2,3]):
-                pos = local * mesh.vertices[face.vertices[i]].co
-                tex = uv.data[face.index].uv[i] if uv else (pos.x,pos.y)
-                noise=mesh.tessface_uv_textures.get('Noise')
-                nuv=noise.data[face.index].uv[i] if noise else tex
-                tan,sign=tangents.get((face.index,face.vertices[i]),((1.,0.,0.),1.))
-                from mathutils import Vector
-                tangent=local.to_3x3()*Vector(tan)
-                is_ground=1 if 'GROUND' in part.game.properties else 0
-                verts.append(tuple(pos)+tuple((local.to_3x3() * face.normal).normalized())+tuple(tex)+(float(material+8*is_ground),)+tuple(nuv)+tuple(tangent)+(sign,))
+            material = mesh.materials[face.material_index] if mesh.materials else None
+            surface = material_id(material) + (
+                8 if "GROUND" in part.game.properties else 0
+            )
+            normal = (basis.inverted().transposed() * face.normal).normalized()
+            corners = (0, 1, 2) if len(face.vertices) == 3 else (0, 1, 2, 0, 2, 3)
+            for corner in corners:
+                poly = mesh.polygons[face.index]
+                index = poly.loop_indices[
+                    list(poly.vertices).index(face.vertices[corner])
+                ]
+                loop = mesh.loops[index]
+                position = transform * mesh.vertices[loop.vertex_index].co
+                tex = uv.data[face.index].uv[corner] if uv else (position.x, position.y)
+                noise = noise_uv.data[face.index].uv[corner] if noise_uv else tex
+                tangent = basis * (loop.tangent if uv else Vector((1, 0, 0)))
+                sign = loop.bitangent_sign if uv else 1.0
+                yield struct.pack(
+                    "<15f", *position, *normal, *tex, surface, *noise, *tangent, sign
+                )
+    finally:
         bpy.data.meshes.remove(mesh)
-    out.write(struct.pack('<I', len(verts)))
-    for v in verts: out.write(struct.pack('<15f', *v))
-    print(o.name, entry, prop(dest,'interface'),len(verts))
 
-tiles = [bpy.data.objects['STARTROOM']] + [bpy.data.objects[name] for name in ('Cube.004','Straight.002','Straight.001','BendUp','BendDown','BendRight','BendLeft','Straight','Cube.003','Cube.002','Cube.001','Cube')]
-with Path('assets/track.bin').open('wb') as out:
-    out.write(struct.pack('<I',len(tiles)))
-    for o in tiles: export(o,out)
+
+def write_tile(tile, out):
+    exit_marker = next(child for child in tile.children if prop(child, "interface"))
+    transform = tile.matrix_world.inverted() * exit_marker.matrix_world
+    out.write(
+        bytes(
+            [ord(prop(tile, "interface") or "A"), ord(prop(exit_marker, "interface"))]
+        )
+    )
+    out.write(struct.pack("<16f", *(v for col in transform.col for v in col)))
+    parts = [tile] + [
+        child
+        for child in tile.children
+        if child.type == "MESH" and not child.hide_render
+    ]
+    data = [vertex for part in parts for vertex in vertices(tile, part)]
+    out.write(struct.pack("<I", len(data)))
+    out.writelines(data)
+
+
+# The order is part of the seeded course format. New tiles can be appended
+# in Blender without modifying the exporter or the runtime.
+tiles = sorted(
+    (obj for obj in bpy.context.scene.objects if "tile_index" in obj),
+    key=lambda obj: obj["tile_index"],
+)
+if len(tiles) < 2 or [obj["tile_index"] for obj in tiles] != list(range(len(tiles))):
+    raise ValueError("Assign unique, consecutive tile_index values starting at zero")
+entries = {prop(obj, "interface") or "A" for obj in tiles[1:]}
+for obj in tiles:
+    exits = [
+        prop(child, "interface") for child in obj.children if prop(child, "interface")
+    ]
+    if len(exits) != 1 or exits[0] not in entries:
+        raise ValueError(obj.name + " needs one exit connecting to a selectable tile")
+with Path("assets/track.bin").open("wb") as out:
+    out.write(struct.pack("<I", len(tiles)))
+    for tile in tiles:
+        write_tile(tile, out)

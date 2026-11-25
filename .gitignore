@@ -5,3 +5,6 @@ __pycache__
 /.work/
 /target/
 /dist/
+
+/Game/settings.conf
+/Game/score.txt

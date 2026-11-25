@@ -16,6 +16,7 @@ for p in json.load(sys.stdin)["packages"]:
         for path in root.glob("LICENSE*"):
             shutil.copy2(path,"dist/web/"+p["name"]+"-"+path.name)
 '
-cp web/sound.js web/index.html target/wasm32-unknown-unknown/release/inferno.wasm dist/web/
-cp target/release/inferno dist/linux/
-for dir in dist/web dist/linux; do cp Game/README.txt "$dir/CREDITS.txt"; done
+target_dir=$("${cargo_cmd[@]}" metadata --locked --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+cp web/sound.js web/index.html "$target_dir/wasm32-unknown-unknown/release/inferno.wasm" dist/web/
+cp "$target_dir/release/inferno" dist/linux/
+for dir in dist/web dist/linux; do cp CREDITS.txt "$dir/CREDITS.txt"; done
