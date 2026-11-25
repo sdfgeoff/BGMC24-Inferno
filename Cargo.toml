@@ -1,0 +1,9 @@
+[package]
+name = "inferno"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+miniquad = "0.4"
+glam = "0.29"
+quad-snd = "0.2"
