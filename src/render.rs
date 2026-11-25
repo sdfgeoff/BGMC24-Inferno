@@ -315,7 +315,7 @@ impl Renderer {
         g.apply_uniforms_from_bytes(uniform.as_ptr().cast(), std::mem::size_of_val(uniform));
         g.draw(0, verts.len() as i32, 1);
     }
-    pub fn draw(&mut self, game: &Game, settings: &crate::Settings) {
+    pub fn draw(&mut self, game: &Game, settings: &crate::Settings, resume: Screen) {
         let (w, h) = window::screen_size();
         if w < 2. || h < 2. {
             return;
@@ -429,78 +429,116 @@ impl Renderer {
             0.,
         ]);
         self.submit(self.post, &quad, &post);
-        if matches!(
-            game.screen,
-            Screen::Countdown | Screen::Flight | Screen::Crash
-        ) {
-            let verts = self.cockpit.paint(game);
-            self.b.images = vec![self.graph, self.noise];
-            self.submit(
-                self.overlay,
-                &verts,
-                &Mat4::orthographic_rh_gl(-3., 3., -1.6875, 1.6875, -1., 1.).to_cols_array(),
-            );
-            self.g.end_render_pass();
-            self.g.commit_frame();
-            return;
-        }
-        let score = game.screen == Screen::Score;
-        let mut menu_quad = quad;
-        for v in &mut menu_quad {
-            v.normal = [1.; 3];
-            v.material = 1.;
-            v.uv[1] = 1. - v.uv[1];
-        }
-        self.b.images = vec![if score { self.paper } else { self.options }];
-        self.submit(self.hud, &menu_quad, &Mat4::IDENTITY.to_cols_array());
-        let mut text = Vec::new();
-        let mut label = |x, y, size, words: &str| {
-            self.cockpit.text(
-                &mut text,
-                x,
-                y,
-                size,
-                words,
-                if score { [0.; 3] } else { [1.; 3] },
-            );
+        // Blender adds the options scene over the suspended scene, including
+        // its HUD or score text, and draws only the menu's geometry over it.
+        let background = if game.screen == Screen::Pause {
+            resume
+        } else {
+            game.screen
         };
-        match game.screen {
-            Screen::Score => {
-                label(-4.1, 1.9, 0.8, &format!("Score:   {:06}", game.score()));
-                label(-4.1, 1.1, 0.8, &format!("Best:      {:06}", game.best));
-                label(-4.1, 0.4, 0.4, "Achievements:");
-                for (i, pair) in game.achievements.chunks(2).enumerate() {
-                    label(-4.1, -0.4 - i as f32 * 0.4, 0.4, &pair.join("    "));
-                }
-                label(-4.9, -2.6, 0.4, "[ New Game ]");
-                label(-1.2, -2.6, 0.4, "[ OPTIONS ]");
-                label(3.1, -2.6, 0.4, "[ QUIT ]");
+        for screen in std::iter::once(background)
+            .chain((game.screen == Screen::Pause).then_some(Screen::Pause))
+        {
+            if matches!(screen, Screen::Countdown | Screen::Flight | Screen::Crash) {
+                let verts = self.cockpit.paint(game, screen);
+                self.b.images = vec![self.graph, self.noise];
+                self.submit(
+                    self.overlay,
+                    &verts,
+                    &Mat4::orthographic_rh_gl(-3., 3., -1.6875, 1.6875, -1., 1.).to_cols_array(),
+                );
+                continue;
             }
-            Screen::Pause => {
-                let flag = |v| if v { "~" } else { "  " };
-                let body=format!("   MUSIC  [{}]  [{}]  POSTFX\nSOUNDS  [{}]  [{}]  SHADOWS\n\nMouse Sensitivity:\nX:  <  {}  >        Y:  <  {}  >\n\nMouse Invert  [{}]\n\n[ RESUME ]           [ QUIT ]",
+            let score = screen == Screen::Score;
+            let mut menu_quad = quad;
+            for v in &mut menu_quad {
+                v.normal = [1.; 3];
+                v.material = 1.;
+                v.uv[1] = 1. - v.uv[1];
+            }
+            self.b.images = vec![if score { self.paper } else { self.options }];
+            self.submit(self.hud, &menu_quad, &Mat4::IDENTITY.to_cols_array());
+            let mut text = Vec::new();
+            let mut label = |x, y, size: f32, words: &str| {
+                self.cockpit.text(
+                    &mut text,
+                    x,
+                    y,
+                    // BLF menu text occupies 8/7 of the exported mesh-font size.
+                    size * (8. / 7.),
+                    words,
+                    if score { [0.; 3] } else { [1.; 3] },
+                );
+            };
+            match screen {
+                Screen::Score => {
+                    label(-4.1, 1.9, 0.8, &format!("Score:   {:06}", game.score()));
+                    label(-4.1, 1.1, 0.8, &format!("Best:      {:06}", game.best));
+                    label(-4.1, 0.4, 0.4, "Achievements:");
+                    for (i, pair) in game.achievements.chunks(2).enumerate() {
+                        label(
+                            -4.1,
+                            -0.4 - i as f32 * 0.4,
+                            0.4,
+                            &pair
+                                .iter()
+                                .map(|name| format!("{name:>15}"))
+                                .collect::<String>(),
+                        );
+                    }
+                    label(-4.9, -2.6, 0.4, "[ New Game ]");
+                    label(-1.2, -2.6, 0.4, "[ OPTIONS ]");
+                    label(3.1, -2.6, 0.4, "[ QUIT ]");
+                }
+                Screen::Pause => {
+                    let flag = |v| if v { "~" } else { "  " };
+                    let body=format!("   MUSIC  [{}]  [{}]  POSTFX\nSOUNDS  [{}]  [{}]  SHADOWS\n\nMouse Sensitivity:\nX:  <  {}  >        Y:  <  {}  >\n\nMouse Invert  [{}]\n\n[ RESUME ]           [ QUIT ]",
                     flag(settings.music),flag(settings.fx),flag(settings.sounds),flag(settings.shading),settings.sx,settings.sy,flag(settings.invert));
-                for (i, line) in body.lines().enumerate() {
-                    label(-2.673, 0.662 - i as f32 * 0.35, 0.35, line);
+                    for (i, line) in body.lines().enumerate() {
+                        label(-2.673, 0.662 - i as f32 * 0.35, 0.35, line);
+                    }
+                }
+                _ => {
+                    label(-2.5, 0.45, 0.3, "Mouse or arrows to steer");
+                    label(-2.5, -0.1, 0.25, "Left click: boost");
+                    label(-2.5, -0.5, 0.25, "Right click: time warp");
+                    label(-2.5, -1.4, 0.38, "Click / Enter to fly");
                 }
             }
-            _ => {
-                label(-2.5, 0.45, 0.3, "Mouse or arrows to steer");
-                label(-2.5, -0.1, 0.25, "Left click: boost");
-                label(-2.5, -0.5, 0.25, "Right click: time warp");
-                label(-2.5, -1.4, 0.38, "Click / Enter to fly");
+            for v in &mut text {
+                v.material = 1.;
             }
+            self.b.images = vec![self.paper];
+            self.submit(
+                self.hud,
+                &text,
+                &Mat4::orthographic_rh_gl(-5., 5., -2.8125, 2.8125, -1., 1.).to_cols_array(),
+            );
         }
-        for v in &mut text {
-            v.material = 1.;
-        }
-        self.b.images = vec![self.paper];
-        self.submit(
-            self.hud,
-            &text,
-            &Mat4::orthographic_rh_gl(-5., 5., -2.8125, 2.8125, -1., 1.).to_cols_array(),
-        );
         self.g.end_render_pass();
         self.g.commit_frame();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn menu_panel_is_opaque_including_black_stripes() {
+        let mut reader = png::Decoder::new(&include_bytes!("../assets/options.png")[..])
+            .read_info()
+            .unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!(
+            (info.width, info.height, info.color_type),
+            (960, 540, png::ColorType::Rgba)
+        );
+        let alpha = |x: usize, y: usize| pixels[4 * (960 * y + x) + 3];
+        // Projected bounds of the authored Menu.blend panel at this resolution.
+        for y in 112..523 {
+            assert!((193..768).all(|x| alpha(x, y) == 255));
+        }
+        assert_eq!(alpha(192, 300), 0);
+        assert_eq!(alpha(768, 300), 0);
     }
 }

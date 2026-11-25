@@ -262,7 +262,7 @@ impl EventHandler for App {
         }
     }
     fn draw(&mut self) {
-        self.r.draw(&self.g, &self.s);
+        self.r.draw(&self.g, &self.s, self.resume);
     }
     fn raw_mouse_motion(&mut self, dx: f32, dy: f32) {
         if self.g.screen == Screen::Flight {

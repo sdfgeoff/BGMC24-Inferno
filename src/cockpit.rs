@@ -84,9 +84,9 @@ impl Cockpit {
             }
         }
     }
-    pub fn paint(&self, g: &Game) -> Vec<Vertex> {
+    pub fn paint(&self, g: &Game, screen: Screen) -> Vec<Vertex> {
         let mut out = Vec::new();
-        let intro = g.screen == Screen::Countdown;
+        let intro = screen == Screen::Countdown;
         let local = g.ori.inverse() * g.vel;
         let mut shape = |name: &str, offset: Vec2, angle: f32, mode: f32| {
             self.shape(&mut out, name, offset, 1., angle, mode)
@@ -181,7 +181,7 @@ impl Cockpit {
         );
         let fade = if intro {
             (g.clock * 1.8).min(1.)
-        } else if g.screen == Screen::Crash {
+        } else if screen == Screen::Crash {
             (1. - g.clock * 0.6).max(0.)
         } else {
             1.
