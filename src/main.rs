@@ -14,6 +14,11 @@ use std::collections::HashSet;
 mod settings;
 use settings::Settings;
 
+#[cfg(target_arch = "wasm32")]
+extern "C" {
+    fn inferno_course_seed() -> f64;
+}
+
 struct App {
     g: Game,
     r: render::Renderer,
@@ -96,11 +101,21 @@ impl App {
         {
             self.seed = seed;
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let seed = unsafe { inferno_course_seed() };
+            if seed >= 0. {
+                self.seed = seed as u32;
+            }
+        }
         if self.replay_tick.is_some() {
             self.replay_tick = Some(0);
             self.seed = 42;
         }
         self.g = Game::new(self.seed, self.s.best);
+        if self.replay_tick.is_some() {
+            self.g.track = track::Track::reference();
+        }
         self.g.screen = Screen::Countdown;
         self.grab(true);
     }

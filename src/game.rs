@@ -78,6 +78,7 @@ impl Game {
     }
     pub fn reference(tick: usize) -> Self {
         let mut g = Self::new(42, 0);
+        g.track = Track::reference();
         g.screen = Screen::Flight;
         g.message = "GO".into();
         for t in 0..tick {
@@ -185,6 +186,14 @@ impl Game {
             self.shield -= 0.1;
         }
         self.shield = (self.shield + DT / 60.).min(0.5);
+        if self.track.outside_guided_deck(self.pos) {
+            self.shield -= 0.35 * DT;
+            self.hit_flash = 0.45;
+            if self.message != "RETURN TO CATWALK" {
+                self.message = "RETURN TO CATWALK".into();
+            }
+            self.message_time = 0.4;
+        }
         if hit {
             self.shield -= DT;
             self.hit_flash = 1.;

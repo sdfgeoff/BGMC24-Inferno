@@ -8,6 +8,10 @@ miniquad_add_plugin({name:"inferno",version:1,register_plugin(imports){
   const texImage = imports.env.glTexImage2D;
   imports.env.glTexImage2D = (target,level,internal,w,h,border,format,type,pixels) =>
     texImage(target,level,internal === 0x1902 && type === 0x1403 ? 0x81A5 : internal,w,h,border,format,type,pixels);
+  imports.env.inferno_course_seed = () => {
+    const seed = new URLSearchParams(location.search).get("seed");
+    return seed !== null && /^\d+$/.test(seed) && Number(seed) <= 0xffffffff ? Number(seed) : -1;
+  };
   imports.env.inferno_read = slot => {try { const value = localStorage.getItem("inferno."+slot); return value === null ? -1 : Number(value); } catch { return -1; }};
   imports.env.inferno_write = (slot,value) => {try { localStorage.setItem("inferno."+slot,value); } catch {}};
 }});

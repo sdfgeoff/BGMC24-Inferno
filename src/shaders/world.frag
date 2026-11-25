@@ -41,6 +41,10 @@ void main() {
         wall = mix(vec3(.8), linearize(texture2D(surface, uv).rgb), .2) + mask;
         emit = wall * mask;
     }
+    if (mat == 4.) wall = vec3(.045,.31,.27) * (.8 + .4 * noise);
+    if (mat == 5.) wall = vec3(.16,.18,.20) * (.8 + .4 * noise);
+    if (mat == 6.) emit = vec3(.72,.90,1.);
+    if (mat == 7.) emit = vec3(.95,.13,.015);
     float spec = 0.5 * pow(ndl, 50.) / (0.1 + ndl);
     if (light.x > 0.5) {
         vec4 sc = lamp_matrix * vec4(P, 1.);
@@ -54,7 +58,7 @@ void main() {
         }
     }
     vec3 c = vec3(0.67186, 0.85714, 1.) * visibility * (0.8 * ndl * wall + spec) + emit;
-    if (mat > 2.5)
+    if (mat == 3.)
         c = clamp(vec3(.23301275, .103867, .05822) +
                       dot(texture2D(surface, uv).rgb, vec3(.35, .45, .2)) *
                           (2. * linearize(vec3(.651535, .684915, .0409534)) - 1.),

@@ -1,5 +1,6 @@
 """Export authored tunnel tiles in their stable course order (Blender 2.79b)."""
 
+import re
 import struct
 from pathlib import Path
 
@@ -7,14 +8,17 @@ import bpy
 from mathutils import Vector
 
 
-def prop(obj, key):
-    value = obj.game.properties.get(key)
-    return value.value if value else None
-
-
 def material_id(material):
     name = material.name if material else ""
-    for label, index in (("Lights", 1), ("Caution", 2), ("Fire", 3)):
+    for label, index in (
+        ("Lights", 1),
+        ("Caution", 2),
+        ("Fire", 3),
+        ("Coolant", 4),
+        ("Iron", 5),
+        ("Marker", 6),
+        ("Ember", 7),
+    ):
         if label in name:
             return index
     return 0
@@ -60,13 +64,14 @@ def vertices(root, part):
 
 
 def write_tile(tile, out):
-    exit_marker = next(child for child in tile.children if prop(child, "interface"))
+    exit_marker = next(child for child in tile.children if child.get("interface"))
     transform = tile.matrix_world.inverted() * exit_marker.matrix_world
-    out.write(
-        bytes(
-            [ord(prop(tile, "interface") or "A"), ord(prop(exit_marker, "interface"))]
-        )
-    )
+    for name in (tile.get("interface"), exit_marker.get("interface")):
+        if not isinstance(name, str) or not re.fullmatch("[a-z][a-z0-9_]{0,62}", name):
+            raise ValueError(tile.name + " needs a descriptive interface name")
+        encoded = name.encode("ascii")
+        out.write(bytes([len(encoded)]) + encoded)
+    out.write(bytes([bool(tile.get("guided_deck"))]))
     out.write(struct.pack("<16f", *(v for col in transform.col for v in col)))
     parts = [tile] + [
         child
@@ -86,11 +91,9 @@ tiles = sorted(
 )
 if len(tiles) < 2 or [obj["tile_index"] for obj in tiles] != list(range(len(tiles))):
     raise ValueError("Assign unique, consecutive tile_index values starting at zero")
-entries = {prop(obj, "interface") or "A" for obj in tiles[1:]}
+entries = {obj.get("interface") for obj in tiles[1:]}
 for obj in tiles:
-    exits = [
-        prop(child, "interface") for child in obj.children if prop(child, "interface")
-    ]
+    exits = [child.get("interface") for child in obj.children if child.get("interface")]
     if len(exits) != 1 or exits[0] not in entries:
         raise ValueError(obj.name + " needs one exit connecting to a selectable tile")
 with Path("assets/track.bin").open("wb") as out:
