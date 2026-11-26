@@ -56,7 +56,8 @@ pub(crate) fn labels(
             let body = format!(
                 concat!(
                     "   MUSIC  [{}]  [{}]  POSTFX\n",
-                    "SOUNDS  [{}]  [{}]  SHADOWS\n\n",
+                    "SOUNDS  [{}]  [{}]  SHADOWS\n",
+                    "[ HAZE: {} ]\n",
                     "Mouse Sensitivity:\n",
                     "X:  <  {}  >        Y:  <  {}  >\n\n",
                     "Mouse Invert  [{}]\n\n",
@@ -66,6 +67,7 @@ pub(crate) fn labels(
                 flag(settings.fx),
                 flag(settings.sounds),
                 flag(settings.shading),
+                settings.haze.label(),
                 settings.sx,
                 settings.sy,
                 flag(settings.invert)

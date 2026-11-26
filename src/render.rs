@@ -55,7 +55,6 @@ fn pipeline(
     )
 }
 pub struct Renderer {
-    pub fixture_mode: u8,
     g: Box<dyn RenderingBackend>,
     cockpit: crate::cockpit::Cockpit,
     overlay: Pipeline,
@@ -297,7 +296,6 @@ impl Renderer {
             }
         }
         Self {
-            fixture_mode: 1,
             g,
             world,
             shadow,
@@ -366,7 +364,7 @@ impl Renderer {
             eye.x,
             eye.y,
             eye.z,
-            self.fixture_mode as f32,
+            settings.haze.scattering(),
             settings.shading as u8 as f32,
             (game.ori * Vec3::Y).x,
             (game.ori * Vec3::Y).y,

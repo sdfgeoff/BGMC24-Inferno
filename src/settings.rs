@@ -1,9 +1,47 @@
+#[derive(Clone, Copy)]
+pub(crate) enum Haze {
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl Haze {
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Low,
+            Self::Low => Self::Medium,
+            Self::Medium => Self::High,
+            Self::High => Self::Off,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Off => "OFF",
+            Self::Low => "LOW",
+            Self::Medium => "MEDIUM",
+            Self::High => "HIGH",
+        }
+    }
+
+    pub(crate) fn scattering(self) -> f32 {
+        match self {
+            Self::Off => 0.0,
+            Self::Low => 0.005,
+            Self::Medium => 0.012,
+            Self::High => 0.025,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Settings {
     pub(crate) music: bool,
     pub(crate) sounds: bool,
     pub(crate) fx: bool,
     pub(crate) shading: bool,
+    pub(crate) haze: Haze,
     pub(crate) invert: bool,
     pub(crate) sx: u8,
     pub(crate) sy: u8,
@@ -26,7 +64,7 @@ fn prefs_path() -> std::path::PathBuf {
 impl Settings {
     pub(crate) fn load() -> Self {
         #[cfg(target_arch = "wasm32")]
-        let v: Vec<i32> = (0..8).map(|i| unsafe { inferno_read(i) }).collect();
+        let v: Vec<i32> = (0..9).map(|i| unsafe { inferno_read(i) }).collect();
         #[cfg(not(target_arch = "wasm32"))]
         let v: Vec<i32> = std::fs::read_to_string(prefs_path())
             .unwrap_or_default()
@@ -39,6 +77,12 @@ impl Settings {
             sounds: read(1, 1) > 0,
             fx: read(2, 1) > 0,
             shading: read(3, 1) > 0,
+            haze: match read(8, 2) {
+                0 => Haze::Off,
+                1 => Haze::Low,
+                3 => Haze::High,
+                _ => Haze::Medium,
+            },
             invert: read(4, 0) > 0,
             sx: read(5, 50).clamp(5, 100) as u8,
             sy: read(6, 50).clamp(5, 100) as u8,
@@ -55,6 +99,7 @@ impl Settings {
             self.sx as i32,
             self.sy as i32,
             self.best as i32,
+            self.haze as i32,
         ];
         #[cfg(target_arch = "wasm32")]
         for (i, n) in v.iter().enumerate() {

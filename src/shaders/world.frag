@@ -14,6 +14,37 @@ vec3 displayColor(vec3 c) {
     return mix(12.92 * c, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - 0.055,
                step(vec3(0.0031308), c));
 }
+// Softened inverse-square irradiance with a smooth, finite support.
+float attenuation(float r2, float invRadius2) {
+    float q = r2 * invRadius2;
+    float taper = max(0., 1. - q * q);
+    return taper * taper / (.5 + r2);
+}
+
+// Integrate one side of the closest approach. Squared sample spacing
+// resolves the bright core even when the lamp has a long reach.
+float halfIntegral(float extent, float closest2, float invRadius2) {
+    float sum = 0.;
+    for (int i = 0; i < 4; ++i) {
+        float u = (float(i) + .5) * .25;
+        float along = extent * u * u;
+        sum += u * attenuation(closest2 + along * along, invRadius2);
+    }
+    return sum * extent * .5;
+}
+
+float hazeIntegral(vec3 offset, vec3 dir, float depth, float invRadius2) {
+    float t = dot(offset, dir);
+    vec3 perpendicular = offset - t * dir;
+    float closest2 = dot(perpendicular, perpendicular);
+    float halfChord = sqrt(max(0., 1. / invRadius2 - closest2));
+    float start = max(-t, -halfChord);
+    float end = min(depth - t, halfChord);
+    if (start >= end) return 0.;
+    // Signed antiderivative differences also cover a camera inside the sphere.
+    return max(0., sign(end) * halfIntegral(abs(end), closest2, invRadius2)
+                 - sign(start) * halfIntegral(abs(start), closest2, invRadius2));
+}
 void main() {
     vec3 ray = P - eye.xyz;
     float d = length(ray);
@@ -52,37 +83,28 @@ void main() {
         }
     }
     vec3 c = vec3(0.67186, 0.85714, 1.) * visibility * (0.8 * ndl * wall + spec) + emit;
-    if (eye.w > .5) {
-        vec3 fixtureLight = vec3(0.);
-        vec3 scatter = vec3(0.);
-        for (int i = 0; i < 32; ++i) {
-            vec4 lamp = fixtures[i];
-            if (lamp.w <= 0.) continue;
-            vec3 intensity = fixtureColors[i].rgb * lamp.w / 39.4784;
-            vec3 toLamp = lamp.xyz - P;
-            float r2 = dot(toLamp, toLamp);
-            float normalizedR2 = r2 * fixtureColors[i].w;
-            if (normalizedR2 < 1.) {
-                vec3 L = toLamp * inversesqrt(max(.0001, r2));
-                vec3 H = normalize(L - dir);
-                float incidence = max(0., dot(-n, L));
-                float highlight = pow(max(0., dot(-n, H)), gloss) * (gloss + 2.) * .012;
-                float window = 1. - normalizedR2 * normalizedR2;
-                float falloff = window * window / (.5 + r2);
-                fixtureLight += (wall + specColor * highlight) * (incidence * falloff * intensity);
-            }
-            if (eye.w > 1.5) {
-                // Length of the visible camera ray inside a small pool of haze.
-                vec3 offset = lamp.xyz - eye.xyz;
-                float t = dot(offset, dir);
-                vec3 perp = offset - t * dir;
-                float chord = sqrt(max(0., 6.25 - dot(perp, perp)));
-                float visible = max(0., min(d, t + chord) - max(0., t - chord));
-                scatter += visible * chord * chord * intensity * .0025;
-            }
+    vec3 fixtureLight = vec3(0.);
+    vec3 scatter = vec3(0.);
+    for (int i = 0; i < 32; ++i) {
+        vec4 lamp = fixtures[i];
+        if (lamp.w <= 0.) continue;
+        vec3 intensity = fixtureColors[i].rgb * lamp.w / 39.4784;
+        vec3 toLamp = lamp.xyz - P;
+        float r2 = dot(toLamp, toLamp);
+        float normalizedR2 = r2 * fixtureColors[i].w;
+        if (normalizedR2 < 1.) {
+            vec3 L = toLamp * inversesqrt(max(.0001, r2));
+            vec3 H = normalize(L - dir);
+            float incidence = max(0., dot(-n, L));
+            float highlight = pow(max(0., dot(-n, H)), gloss) * (gloss + 2.) * .012;
+            float falloff = attenuation(r2, fixtureColors[i].w);
+            fixtureLight += (wall + specColor * highlight) * (incidence * falloff * intensity);
         }
-        c += fixtureLight + scatter;
+        if (eye.w > 0.) {
+            scatter += intensity * eye.w * hazeIntegral(lamp.xyz - eye.xyz, dir, d, fixtureColors[i].w);
+        }
     }
+    c += fixtureLight + scatter;
     float horizon = 1. - smoothstep(80., 99., dot(ray, light.yzw));
     gl_FragColor = vec4(displayColor(max(vec3(0.), c * horizon)), 1.);
 }
