@@ -90,6 +90,8 @@ def write_tile(tile, out):
         raise ValueError(
             tile.name + " needs consecutive exit_slot values starting at zero"
         )
+    identifier = tile.name.encode("utf-8")
+    out.write(bytes([len(identifier)]) + identifier)
     write_name(tile.get("interface"), out)
     out.write(bytes([len(portals)]))
     for portal in portals:
@@ -123,12 +125,19 @@ def write_tile(tile, out):
 # The order is part of the seeded course format. New tiles can be appended
 # in Blender without modifying the exporter or the runtime.
 tiles = sorted(
-    (obj for obj in bpy.context.scene.objects if "tile_index" in obj),
-    key=lambda obj: obj["tile_index"],
+    (
+        obj
+        for obj in bpy.context.scene.objects
+        if obj.parent is None and "interface" in obj
+    ),
+    key=lambda obj: obj.name,
 )
-if len(tiles) < 2 or [obj["tile_index"] for obj in tiles] != list(range(len(tiles))):
-    raise ValueError("Assign unique, consecutive tile_index values starting at zero")
-entries = {obj.get("interface") for obj in tiles[1:]}
+names = [obj.name for obj in tiles]
+if names.count("STARTROOM") != 1 or len(names) != len(set(names)):
+    raise ValueError(
+        "Tile roots need distinct object names and one root named STARTROOM"
+    )
+entries = {obj.get("interface") for obj in tiles if obj.name != "STARTROOM"}
 for obj in tiles:
     exits = [child.get("interface") for child in obj.children if child.get("interface")]
     if not exits or any(name not in entries for name in exits):
