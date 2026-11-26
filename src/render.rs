@@ -66,7 +66,9 @@ pub struct Renderer {
     b: Bindings,
     walls: [TextureId; 7],
     paper: TextureId,
-    options: TextureId,
+    menu_surface: Pipeline,
+    menu_scene: [f32; 24],
+    menu_batches: Vec<(Bindings, [f32; 4], i32)>,
     target: Option<(RenderPass, TextureId, TextureId, u32, u32)>,
     verts: Vec<Vertex>,
 }
@@ -91,10 +93,10 @@ impl Renderer {
     pub fn new() -> Self {
         let mut g = window::new_rendering_backend();
         let walls = [
-            texture(&mut *g, include_bytes!("../assets/surface.png")),
-            texture(&mut *g, include_bytes!("../assets/bump.png")),
-            texture(&mut *g, include_bytes!("../assets/lamps.png")),
-            texture(&mut *g, include_bytes!("../assets/caution.png")),
+            texture(&mut *g, include_bytes!("../generated/surface.png")),
+            texture(&mut *g, include_bytes!("../generated/bump.png")),
+            texture(&mut *g, include_bytes!("../generated/lamps.png")),
+            texture(&mut *g, include_bytes!("../generated/caution.png")),
             texture(
                 &mut *g,
                 include_bytes!("../artwork/textures/industrial_plate.png"),
@@ -114,7 +116,18 @@ impl Renderer {
             g.texture_set_wrap(texture, TextureWrap::Repeat, TextureWrap::Repeat);
         }
         let paper = g.new_texture_from_rgba8(1, 1, &[255; 4]);
-        let options = texture(&mut *g, include_bytes!("../assets/options.png"));
+        let menu_surface = pipeline(
+            &mut *g,
+            include_str!("shaders/menu_surface.frag"),
+            &[
+                UniformDesc::new("matrix", UniformType::Mat4),
+                UniformDesc::new("lamp", UniformType::Float4),
+                UniformDesc::new("lampColor", UniformType::Float4),
+                UniformDesc::new("finish", UniformType::Float4),
+            ],
+            &["surface", "normalMap", "stripes"],
+            Default::default(),
+        );
         let world = pipeline(
             &mut *g,
             WORLD,
@@ -193,8 +206,8 @@ impl Renderer {
                 ..Default::default()
             },
         );
-        let graph = texture(&mut *g, include_bytes!("../assets/graph.png"));
-        let noise = texture(&mut *g, include_bytes!("../assets/noise.png"));
+        let graph = texture(&mut *g, include_bytes!("../generated/graph.png"));
+        let noise = texture(&mut *g, include_bytes!("../generated/noise.png"));
         let overlay = pipeline(
             &mut *g,
             OVERLAY,
@@ -234,6 +247,23 @@ impl Renderer {
             ),
             images: vec![walls[0]],
         };
+        let panel = crate::menu::Panel::load();
+        let mut menu_batches = Vec::new();
+        for batch in panel.batches {
+            for vertices in batch.vertices.chunks(VERTICES_PER_DRAW) {
+                let buffer = g.new_buffer(
+                    BufferType::VertexBuffer,
+                    BufferUsage::Immutable,
+                    BufferSource::slice(vertices),
+                );
+                let bindings = Bindings {
+                    vertex_buffers: vec![buffer],
+                    index_buffer: b.index_buffer,
+                    images: vec![walls[0], walls[1], walls[3]],
+                };
+                menu_batches.push((bindings, batch.finish, vertices.len() as i32));
+            }
+        }
         Self {
             fixture_mode: 1,
             g,
@@ -250,7 +280,9 @@ impl Renderer {
             b,
             walls,
             paper,
-            options,
+            menu_surface,
+            menu_scene: panel.scene,
+            menu_batches,
             target: None,
             verts: Vec::new(),
         }
@@ -418,15 +450,28 @@ impl Renderer {
                 );
                 continue;
             }
-            let score = screen == Screen::Score;
-            let mut menu_quad = quad;
-            for v in &mut menu_quad {
-                v.normal = [1.; 3];
-                v.material = 1.;
-                v.uv[1] = 1. - v.uv[1];
+            if screen == Screen::Score {
+                let mut page = quad;
+                for vertex in &mut page {
+                    vertex.normal = [1.; 3];
+                    vertex.material = 1.;
+                }
+                self.b.images = vec![self.paper];
+                self.submit(self.hud, &page, &Mat4::IDENTITY.to_cols_array());
+            } else {
+                let mut uniforms = [0.; 28];
+                uniforms[..24].copy_from_slice(&self.menu_scene);
+                self.g.apply_pipeline(&self.menu_surface);
+                for (bindings, finish, count) in &self.menu_batches {
+                    uniforms[24..].copy_from_slice(finish);
+                    self.g.apply_bindings(bindings);
+                    self.g.apply_uniforms_from_bytes(
+                        uniforms.as_ptr().cast(),
+                        std::mem::size_of_val(&uniforms),
+                    );
+                    self.g.draw(0, *count, 1);
+                }
             }
-            self.b.images = vec![if score { self.paper } else { self.options }];
-            self.submit(self.hud, &menu_quad, &Mat4::IDENTITY.to_cols_array());
             let text = crate::menu::labels(&self.cockpit, screen, game, settings);
             self.b.images = vec![self.paper];
             self.submit(
@@ -443,22 +488,13 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn menu_panel_is_opaque_including_black_stripes() {
-        let mut reader = png::Decoder::new(&include_bytes!("../assets/options.png")[..])
-            .read_info()
-            .unwrap();
-        let mut pixels = vec![0; reader.output_buffer_size()];
-        let info = reader.next_frame(&mut pixels).unwrap();
-        assert_eq!(
-            (info.width, info.height, info.color_type),
-            (960, 540, png::ColorType::Rgba)
-        );
-        let alpha = |x: usize, y: usize| pixels[4 * (960 * y + x) + 3];
-        // Projected bounds of the authored Menu.blend panel at this resolution.
-        for y in 112..523 {
-            assert!((193..768).all(|x| alpha(x, y) == 255));
+    fn menu_exports_panel_stripes_and_lettering_as_triangles() {
+        let panel = crate::menu::Panel::load();
+        let mut surfaces = [false; 3];
+        for batch in panel.batches {
+            assert!(!batch.vertices.is_empty() && batch.vertices.len() % 3 == 0);
+            surfaces[batch.finish[3] as usize] = true;
         }
-        assert_eq!(alpha(192, 300), 0);
-        assert_eq!(alpha(768, 300), 0);
+        assert_eq!(surfaces, [true; 3]);
     }
 }

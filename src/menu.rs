@@ -86,3 +86,43 @@ pub(crate) fn labels(
     }
     text
 }
+
+/// The scene header is the camera matrix followed by the point light uniforms.
+pub(crate) struct Panel {
+    pub scene: [f32; 24],
+    pub batches: Vec<PanelBatch>,
+}
+
+pub(crate) struct PanelBatch {
+    pub finish: [f32; 4],
+    pub vertices: Vec<Vertex>,
+}
+
+impl Panel {
+    pub fn load() -> Self {
+        let mut words = include_bytes!("../generated/menu.bin")
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+        fn floats<const N: usize>(words: &mut impl Iterator<Item = u32>) -> [f32; N] {
+            std::array::from_fn(|_| f32::from_bits(words.next().expect("menu asset")))
+        }
+        let scene = floats(&mut words);
+        let count = words.next().unwrap();
+        let mut batches = Vec::new();
+        for _ in 0..count {
+            let finish = floats(&mut words);
+            let vertices = (0..words.next().unwrap())
+                .map(|_| Vertex {
+                    pos: floats(&mut words),
+                    normal: floats(&mut words),
+                    uv: floats(&mut words),
+                    tangent: floats(&mut words),
+                    ..Default::default()
+                })
+                .collect();
+            batches.push(PanelBatch { finish, vertices });
+        }
+        assert!(words.next().is_none());
+        Self { scene, batches }
+    }
+}

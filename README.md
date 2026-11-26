@@ -4,7 +4,7 @@ Fly a procedurally assembled tunnel, manage shields and boost, and survive as th
 
 ## Run and build
 
-Install stable Rust through rustup, Python 3, and the Linux OpenAL Soft runtime (`libopenal.so.1`). The native window uses X11 and OpenGL. Exported assets are checked into Git, so a normal game build can start immediately.
+Install stable Rust through rustup, Python 3, and the Linux OpenAL Soft runtime (`libopenal.so.1`). The native window uses X11 and OpenGL. Edit source art and audio in `artwork/`. The exporter writes runtime files to `generated/`; these are committed so Cargo builds work without Blender or Pillow. Cargo puts its own build products in `target/`.
 
 ```sh
 rustup target add --toolchain stable wasm32-unknown-unknown
@@ -29,10 +29,10 @@ Edit all three scenes in **Blender 5.3**. The materials use shader nodes. Keep t
 
 1. **Track.** In `track.blend`, duplicate an existing tile root **and its children**. Give the root the next consecutive integer custom property `tile_index`. Zero is the start room. The root origin is the entry frame. Each exit is a child mesh with one convex face in its local XZ plane. Local +Y points forward. Give each exit a stable integer `exit_slot` starting at zero and turn off rendering for the marker. A fork can have multiple exits. Set the Blender custom property `interface` on both objects to the matching profile name: `square_2m`, `flathex`, `coolant_gallery`, `turbine_deck`, `machine_bay`, or `machine_return`. Additional lowercase names with digits and underscores can be authored in Blender. Each exit needs at least one selectable tile with a matching entry. Tunnel geometry uses triangles or quads. The turbine hall has entry and exit pieces with seeded pump and impeller bays in between. To reuse the striped portal, append the collection asset `Caution arch 4m` from `track.blend`, make any instance real and parent the mesh under the tile. The active UV layer supplies the material UVs and the optional `Noise` layer supplies the secondary coordinates. Material names containing `Lights`, `Caution`, `Fire`, `Coolant`, `Iron`, `Marker` or `Ember` select those surfaces. A mesh child with the boolean custom object property `GROUND` enabled participates in flight auto-leveling. Ordering affects seeded course selection.
 2. **Cockpit.** Edit the named HUD meshes, vertex colors, UVs and the font on `DistanceText` in `hud.blend`. The exporter writes the visible shapes and printable ASCII glyphs with their advances. Runtime placement and animation live in `src/cockpit.rs`.
-3. **Menu.** Edit the panel, logo, light and camera in `menu.blend`. Dynamic labels live in `src/menu.rs`. The exporter renders the editable scene with Cycles on the CPU into a transparent 960×540 PNG. The scene camera sets panel placement and the point light illuminates its textured surface.
-4. **Textures and audio.** Edit the JPEGs in `artwork/textures/`. The RGBA8 panel and enamel PNGs in that directory are shared directly by Blender and Rust. Texture export produces the PNGs embedded by Rust. Audio is embedded directly from `assets/audio/`.
+3. **Menu.** Edit the panel, logo, light and camera in `menu.blend`. Dynamic labels live in `src/menu.rs`. The exporter writes the camera, point light, and material-grouped panel and lettering triangles to `generated/menu.bin`. The renderer draws the opaque mesh surfaces at display resolution with the noise, normal and caution textures. The surrounding scene shows through wherever there is no menu geometry.
+4. **Textures and audio.** Edit the JPEGs in `artwork/textures/`. The RGBA8 panel and enamel PNGs in that directory are shared directly by Blender and Rust. Texture export produces the PNGs embedded by Rust. Audio is embedded directly from `artwork/audio/`.
 
-Install Pillow for the system Python. All scene exports use the same Blender executable, selected from PATH or specified by `BLENDER`. To reproduce the committed renders, use Blender 5.3.0. The exporter runs headlessly.
+Install Pillow for the system Python. All scene exports use the same Blender executable, selected from PATH or specified by `BLENDER`. To reproduce the committed exports, use Blender 5.3.0. The exporter runs headlessly.
 
 ```sh
 python3 tools/export_assets.py track           # Blender 5.x

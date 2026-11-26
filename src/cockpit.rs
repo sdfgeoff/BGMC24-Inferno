@@ -19,7 +19,7 @@ fn word(data: &mut &[u8]) -> [u8; 4] {
 }
 impl Cockpit {
     pub fn load() -> Self {
-        let mut data = &include_bytes!("../assets/hud.bin")[..];
+        let mut data = &include_bytes!("../generated/hud.bin")[..];
         let mut shapes = HashMap::new();
         while !data.is_empty() {
             let n = data[0] as usize;

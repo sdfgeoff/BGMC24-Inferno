@@ -99,7 +99,7 @@ fn interface(data: &mut &'static [u8]) -> &'static str {
 }
 
 fn load() -> Vec<Tile> {
-    let mut data = &include_bytes!("../assets/track.bin")[..];
+    let mut data = &include_bytes!("../generated/track.bin")[..];
     let n = u32::from_le_bytes(word(&mut data));
     (0..n)
         .map(|_| {

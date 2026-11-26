@@ -55,14 +55,6 @@ def export_scene(target, blender, stage):
         check=True,
     )
 
-    if target == "menu":
-        # Store pixels only. Blender embeds the render time and machine paths.
-        path = stage / "assets/options.png"
-        with Image.open(path) as rendered:
-            overlay = rendered.convert("RGBA")
-        overlay.info.clear()
-        overlay.save(path)
-
 
 def executable(name):
     found = shutil.which(name)
@@ -95,7 +87,7 @@ def main():
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="export-", dir=work) as staging:
         stage = Path(staging)
-        output = stage / "assets"
+        output = stage / "generated"
         output.mkdir()
         for target in targets:
             if target == "textures":
@@ -104,7 +96,7 @@ def main():
                 export_scene(target, blender, stage)
         changed = []
         for path in sorted(output.iterdir()):
-            dest = ROOT / "assets" / path.name
+            dest = ROOT / "generated" / path.name
             if dest.exists() and path.read_bytes() == dest.read_bytes():
                 continue
             changed.append(path.name)

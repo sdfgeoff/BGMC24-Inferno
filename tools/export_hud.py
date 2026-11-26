@@ -40,7 +40,7 @@ def right_edge(glyph, text):
     return right
 
 
-with Path("assets/hud.bin").open("wb") as out:
+with Path("generated/hud.bin").open("wb") as out:
     for obj in scene.objects:
         if obj.type == "MESH":
             write_shape(out, obj.name, obj)

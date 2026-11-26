@@ -133,7 +133,7 @@ for obj in tiles:
     exits = [child.get("interface") for child in obj.children if child.get("interface")]
     if not exits or any(name not in entries for name in exits):
         raise ValueError(obj.name + " needs selectable tiles for every exit")
-with Path("assets/track.bin").open("wb") as out:
+with Path("generated/track.bin").open("wb") as out:
     out.write(struct.pack("<I", len(tiles)))
     for tile in tiles:
         write_tile(tile, out)
