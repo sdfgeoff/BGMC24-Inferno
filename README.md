@@ -17,7 +17,7 @@ python3 -m http.server 8000 --directory dist/web
 
 Run `dist/linux/inferno` or open `http://localhost:8000` in a WebGL2 browser. Click or press Enter to start. Steer with the mouse or arrow keys. Hold left mouse or Space for boost, right mouse or left Shift for time warp. Escape opens Options.
 
-On the real-time fixture experiment, press **G** to cycle fixtures, fixtures with local haze, and headlamp only. Coolant-gallery diffusers supply up to 12 nearby, area-weighted point lights. Their diffuse and specular response is evaluated per pixel; haze is an optional camera-ray approximation. Only the headlamp currently casts shadows.
+On the real-time fixture experiment, press **G** to cycle fixtures, fixtures with local haze, and headlamp only. Parent Blender Area or Point light objects to a tile root or one of its descendants. The exporter reads their positions, RGB colours, power and exposure, including colour temperature when enabled. The runtime uses up to 12 nearby fixtures as point lights. Marker materials control the visible glow of a surface independently. Their diffuse and specular response is evaluated per pixel; haze is an optional camera-ray approximation. Only the headlamp currently casts shadows.
 
 The score screen displays the level seed. With the same build and seed, the tile at each step depends only on the step number and the exit slots chosen at forks. Audio and visual effects have their own state. Changing the tile catalog or its ordering can change an existing seed’s course.
 

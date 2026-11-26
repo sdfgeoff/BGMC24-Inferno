@@ -131,6 +131,27 @@ def write_tile(tile, out):
     out.write(struct.pack("<I", len(data)))
     out.writelines(data)
 
+    # An area fixture is currently rendered as a point at its object origin.
+    local = tile.matrix_world.inverted()
+    lights = []
+    for obj in sorted(tile.children_recursive, key=lambda child: child.name):
+        if (
+            obj.type != "LIGHT"
+            or obj.hide_render
+            or obj.data.type not in {"POINT", "AREA"}
+        ):
+            continue
+        obj = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        light = obj.data
+        power = light.energy * 2**light.exposure
+        tint = light.temperature_color if light.use_temperature else (1, 1, 1)
+        rgb = [c * t for c, t in zip(light.color, tint)]
+        if power > 0 and any(rgb):
+            position = local @ obj.matrix_world.translation
+            lights.append(struct.pack("<7f", *position, *rgb, power))
+    out.write(struct.pack("<I", len(lights)))
+    out.writelines(lights)
+
 
 # The order is part of the seeded course format. New tiles can be appended
 # in Blender without modifying the exporter or the runtime.

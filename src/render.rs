@@ -137,6 +137,7 @@ impl Renderer {
                 UniformDesc::new("light", UniformType::Float4),
                 UniformDesc::new("lamp_matrix", UniformType::Mat4),
                 UniformDesc::new("fixtures[0]", UniformType::Float4).array(FIXTURE_LIMIT),
+                UniformDesc::new("fixtureColors[0]", UniformType::Float4).array(FIXTURE_LIMIT),
             ],
             &[
                 "surface",
@@ -365,20 +366,21 @@ impl Renderer {
             .track
             .visible_segments()
             .flat_map(|segment| &segment.fixtures)
-            .map(|f| (eye.distance(f.truncate()), *f))
+            .map(|f| (eye.distance(f.position), *f))
             .filter(|(d, _)| *d < 32.)
             .collect();
         nearby.sort_by(|a, b| a.0.total_cmp(&b.0));
         // Fade at the selection boundary to avoid a flash when lights exchange slots.
         let limit = nearby.get(FIXTURE_LIMIT).map_or(32., |entry| entry.0);
         let mut fixtures = [[0.; 4]; FIXTURE_LIMIT];
-        for (dst, (distance, f)) in fixtures.iter_mut().zip(nearby) {
-            *dst = f
-                .truncate()
-                .extend(f.w * ((limit - distance) / 3.).clamp(0., 1.))
-                .to_array();
+        let mut colors = [[0.; 4]; FIXTURE_LIMIT];
+        for (i, (distance, f)) in nearby.into_iter().take(FIXTURE_LIMIT).enumerate() {
+            let fade = ((limit - distance) / 3.).clamp(0., 1.);
+            fixtures[i] = f.position.extend(f.watts * fade).to_array();
+            colors[i] = f.color.extend(0.).to_array();
         }
         u.extend(fixtures.into_iter().flatten());
+        u.extend(colors.into_iter().flatten());
         if settings.shading {
             self.g.begin_pass(
                 Some(self.shadow_targets[0].0),

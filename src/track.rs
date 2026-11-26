@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec2, Vec3, Vec4};
+use glam::{Mat4, Vec2, Vec3};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Default)]
@@ -11,38 +11,16 @@ pub struct Vertex {
     pub noise_uv: [f32; 2],
     pub tangent: [f32; 4],
 }
-// xyz is the emitting surface centre; w scales intensity by its area.
-fn surface_fixtures(mesh: &[Vertex]) -> Vec<Vec4> {
-    let mut triangles = mesh.chunks_exact(3).peekable();
-    let mut fixtures = Vec::new();
-    while let Some(face) = triangles.next() {
-        if face[0].material as u8 & 23 != 22 {
-            continue;
-        }
-        let measure = |tri: &[Vertex]| {
-            let [a, b, c] = std::array::from_fn(|i| Vec3::from(tri[i].pos));
-            let area = (b - a).cross(c - a).length() * 0.5;
-            ((a + b + c) * (area / 3.), area)
-        };
-        let (mut moment, mut area) = measure(face);
-        // The Blender exporter emits quads as (a,b,c), (a,c,d).
-        if let Some(other) = triangles.next_if(|t| {
-            t[0].material == face[0].material && t[0].pos == face[0].pos && t[1].pos == face[2].pos
-        }) {
-            let (m, a) = measure(other);
-            moment += m;
-            area += a;
-        }
-        if area > 1e-6 {
-            fixtures.push((moment / area).extend(area));
-        }
-    }
-    fixtures
+#[derive(Clone, Copy)]
+pub struct Fixture {
+    pub position: Vec3,
+    pub color: Vec3,
+    pub watts: f32,
 }
 
 struct Tile {
     name: &'static str,
-    fixtures: Vec<Vec4>,
+    fixtures: Vec<Fixture>,
     entry: &'static str,
     gates: Vec<Gate>,
     mesh: Vec<Vertex>,
@@ -138,9 +116,18 @@ fn load(mut data: &'static [u8]) -> Vec<Tile> {
                     tangent: [f(), f(), f(), f()],
                 })
                 .collect();
+            let count = u32::from_le_bytes(word(&mut data));
+            let mut f = || f32::from_le_bytes(word(&mut data));
+            let fixtures = (0..count)
+                .map(|_| Fixture {
+                    position: Vec3::new(f(), f(), f()),
+                    color: Vec3::new(f(), f(), f()),
+                    watts: f(),
+                })
+                .collect();
             Tile {
                 name,
-                fixtures: surface_fixtures(&mesh),
+                fixtures,
                 entry,
                 gates,
                 mesh,
@@ -149,7 +136,7 @@ fn load(mut data: &'static [u8]) -> Vec<Tile> {
         .collect()
 }
 pub struct Segment {
-    pub fixtures: Vec<Vec4>,
+    pub fixtures: Vec<Fixture>,
     pub start: Mat4,
     gates: Vec<Gate>,
     active_exit: usize,
@@ -230,7 +217,10 @@ impl Segment {
             fixtures: tile
                 .fixtures
                 .iter()
-                .map(|f| start.transform_point3(f.truncate()).extend(f.w))
+                .map(|f| Fixture {
+                    position: start.transform_point3(f.position),
+                    ..*f
+                })
                 .collect(),
             gates: tile
                 .gates
@@ -556,7 +546,7 @@ mod tests {
         Tile {
             name,
             entry: "test",
-            fixtures: surface_fixtures(&mesh),
+            fixtures: Vec::new(),
             mesh,
             gates: exits
                 .iter()
@@ -587,15 +577,22 @@ mod tests {
     }
     #[test]
     fn fixtures_follow_rotated_tiles() {
-        let gallery = tile("Fixture", &[Vec3::Y * 10.]);
+        let mut gallery = tile("Fixture", &[Vec3::Y * 10.]);
         let transform = Mat4::from_translation(Vec3::new(9., 4., -2.)) * Mat4::from_rotation_z(0.7);
+        let f = Fixture {
+            position: Vec3::new(1., 2., 3.),
+            color: Vec3::new(0.1, 0.2, 0.8),
+            watts: 30.,
+        };
+        gallery.fixtures.push(f);
         let placed = Segment::new(&gallery, transform);
         assert_eq!(placed.fixtures.len(), 1);
         assert_eq!(
-            placed.fixtures[0].truncate(),
-            transform.transform_point3(Vec3::new(1. / 3., 1. / 3., 0.))
+            placed.fixtures[0].position,
+            transform.transform_point3(f.position)
         );
-        assert_eq!(placed.fixtures[0].w, 0.5);
+        assert_eq!(placed.fixtures[0].watts, f.watts);
+        assert_eq!(placed.fixtures[0].color, f.color);
     }
     #[test]
     fn seeded_courses_ignore_catalog_insertion_order() {
