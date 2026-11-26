@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXTURES = ROOT / "artwork/textures"
@@ -32,13 +32,13 @@ def export_textures(output):
             pixels.save(output / (target + ".png"))
 
 
-def export_scene(target, blender, player, stage):
+def export_scene(target, blender, stage):
     script = {
         "track": "export_tiles.py",
         "hud": "export_hud.py",
         "menu": "export_menu.py",
     }[target]
-    env = dict(os.environ, INFERNO_EXPORT_DIR=str(stage), TMPDIR=str(stage))
+    env = dict(os.environ, TMPDIR=str(stage))
     subprocess.run(
         [
             blender,
@@ -54,25 +54,14 @@ def export_scene(target, blender, player, stage):
         env=env,
         check=True,
     )
+
     if target == "menu":
-        subprocess.run(
-            [player, "-w", "960", "540", "0", "0", str(stage / "capture.blend")],
-            cwd=stage,
-            env=env,
-            check=True,
-            timeout=60,
-        )
-        with (
-            Image.open(stage / "black.png") as black,
-            Image.open(stage / "white.png") as white,
-        ):
-            image = black.convert("RGBA")
-            # The background changes by 255. Opaque black geometry stays black.
-            alpha = ImageOps.invert(
-                ImageChops.subtract(white.getchannel("R"), black.getchannel("R"))
-            )
-            image.putalpha(alpha)
-            image.save(stage / "assets/options.png")
+        # Store pixels only. Blender embeds the render time and machine paths.
+        path = stage / "assets/options.png"
+        with Image.open(path) as rendered:
+            overlay = rendered.convert("RGBA")
+        overlay.info.clear()
+        overlay.save(path)
 
 
 def executable(name):
@@ -86,8 +75,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", metavar="TARGET", help=", ".join(TARGETS))
     parser.add_argument("--blender", default=os.getenv("BLENDER", "blender"))
-    parser.add_argument("--legacy-blender", default=os.getenv("BLENDER279"))
-    parser.add_argument("--player", default=os.getenv("BLENDERPLAYER"))
     parser.add_argument(
         "--check",
         action="store_true",
@@ -97,31 +84,13 @@ def main():
     targets = args.targets or TARGETS
     if set(targets) - set(TARGETS):
         parser.error("valid targets are " + ", ".join(TARGETS))
-    binaries = {}
-    player = None
-    if "track" in targets:
-        modern = executable(args.blender)
+    if set(targets) - {"textures"}:
+        blender = executable(args.blender)
         version = subprocess.check_output(
-            [modern, "--version"], text=True
+            [blender, "--version"], text=True
         ).splitlines()[0]
         if not version.startswith("Blender 5."):
-            parser.error("track export requires Blender 5.x; found " + version)
-        binaries["track"] = modern
-    if {"hud", "menu"}.intersection(targets):
-        legacy = executable(
-            args.legacy_blender
-            or (args.blender if "track" not in targets else "blender-2.79b")
-        )
-        version = subprocess.check_output(
-            [legacy, "--version"], text=True
-        ).splitlines()[0]
-        if not version.startswith("Blender 2.79"):
-            parser.error("HUD and menu export require Blender 2.79b; found " + version)
-        binaries.update(hud=legacy, menu=legacy)
-        if "menu" in targets:
-            player = executable(
-                args.player or str(Path(legacy).with_name("blenderplayer"))
-            )
+            parser.error("scene export requires Blender 5.x; found " + version)
     work = ROOT / ".work"
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="export-", dir=work) as staging:
@@ -132,7 +101,7 @@ def main():
             if target == "textures":
                 export_textures(output)
             else:
-                export_scene(target, binaries[target], player, stage)
+                export_scene(target, blender, stage)
         changed = []
         for path in sorted(output.iterdir()):
             dest = ROOT / "assets" / path.name

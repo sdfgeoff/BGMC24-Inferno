@@ -1,45 +1,42 @@
 import struct
 from pathlib import Path
 
-import bmesh
 import bpy
 
 scene = bpy.context.scene
 
 
 def write_shape(out, name, obj, local=False, advance=0.0):
-    mesh = obj.to_mesh(scene, True, "PREVIEW")
-    if mesh is None:
-        encoded = name.encode()
-        out.write(
-            struct.pack("<B", len(encoded)) + encoded + struct.pack("<If", 0, advance)
-        )
-        return
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    bmesh.ops.triangulate(bm, faces=list(bm.faces))
-    bm.to_mesh(mesh)
-    bm.free()
-    colors = mesh.vertex_colors.active
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.to_mesh()
+    mesh.calc_loop_triangles()
+    colors = mesh.color_attributes.active_color
     uvs = mesh.uv_layers.active
     encoded = name.encode()
     out.write(struct.pack("<B", len(encoded)) + encoded)
-    out.write(struct.pack("<If", len(mesh.polygons) * 3, advance))
-    for face in mesh.polygons:
-        for i in face.loop_indices:
+    out.write(struct.pack("<If", len(mesh.loop_triangles) * 3, advance))
+    for face in mesh.loop_triangles:
+        for i in face.loops:
             vertex = mesh.vertices[mesh.loops[i].vertex_index].co
-            p = vertex if local else obj.matrix_world * vertex
-            c = colors.data[i].color if colors else obj.color[:3]
-            uv = uvs.data[i].uv if uvs else (0, 0)
+            p = vertex if local else obj.matrix_world @ vertex
+            c = (
+                colors.data[
+                    i if colors.domain == "CORNER" else mesh.loops[i].vertex_index
+                ].color_srgb[:3]
+                if colors
+                else obj.color[:3]
+            )
+            uv = uvs.uv[i].vector if uvs else (0, 0)
             out.write(struct.pack("<7f", p.x, p.y, *c, *uv))
-    bpy.data.meshes.remove(mesh)
+    evaluated.to_mesh_clear()
 
 
 def right_edge(glyph, text):
     glyph.data.body = text
-    mesh = glyph.to_mesh(scene, True, "PREVIEW")
+    evaluated = glyph.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.to_mesh()
     right = max(v.co.x for v in mesh.vertices)
-    bpy.data.meshes.remove(mesh)
+    evaluated.to_mesh_clear()
     return right
 
 
