@@ -7,7 +7,7 @@ varying vec2 U, V;
 varying float M;
 varying vec4 T;
 uniform mat4 lamp_matrix;
-uniform sampler2D shadowmap, surface, bump, lamps, caution;
+uniform sampler2D shadowmap, surface, bump, lamps, caution, plate, enamel;
 uniform vec4 eye, light;
 vec3 linearize(vec3 c) { return pow((c + 0.055) / 1.055, vec3(2.4)); }
 vec3 displayColor(vec3 c) {
@@ -19,7 +19,8 @@ void main() {
     float d = length(ray);
     vec3 dir = ray / max(d, 0.001);
     vec2 uv = vec2(U.x, -U.y), v = vec2(V.x, -V.y);
-    float mat = mod(M, 8.);
+    float material = floor(M + .5);
+    float mat = mod(material, 8.);
     vec3 tex = texture2D(bump, v).rgb * 2. - 1.;
     tex.x *= -1.;
     vec3 faceNormal = gl_FrontFacing ? -normalize(N) : normalize(N);
@@ -27,7 +28,7 @@ void main() {
     vec3 n = normalize(mix(
         faceNormal,
         normalize(tang * tex.x + T.w * cross(faceNormal, tang) * tex.y + faceNormal * tex.z),
-        mat < 1.5 ? (mat < 0.5 ? 0.25 : 0.3) : 0.));
+        material >= 16. ? 0.13 : (mat < 1.5 ? (mat < 0.5 ? 0.25 : 0.3) : 0.)));
     float ndl = max(0., dot(n, dir));
     float cosAngle = dot(normalize(light.yzw), dir);
     float visibility = cosAngle * smoothstep(0.5, 1., cosAngle) / (1. + d * d / 25.);
@@ -41,10 +42,17 @@ void main() {
         wall = mix(vec3(.8), linearize(texture2D(surface, uv).rgb), .2) + mask;
         emit = wall * mask;
     }
-    if (mat == 4.) wall = vec3(.045,.31,.27) * (.8 + .4 * noise);
-    if (mat == 5.) wall = vec3(.16,.18,.20) * (.8 + .4 * noise);
-    if (mat == 6.) emit = vec3(.72,.90,1.);
-    if (mat == 7.) emit = vec3(.95,.13,.015);
+    if (material >= 16.) {
+        vec3 panel = linearize(texture2D(plate, uv * 0.55).rgb);
+        if (mat == 0.) wall = panel * 1.5;
+        if (mat == 4.) wall = linearize(texture2D(enamel, uv * 0.7).rgb) * 1.55;
+        if (mat == 5.) wall = panel * vec3(.68,.76,.82);
+        if (mat == 6.) {
+            // Recessed diffuser ribs remain visible close to the fixture.
+            emit = vec3(.76,.95,1.) * (.77 + .23 * smoothstep(.07,.14,abs(fract(uv.x * 14.)-.5)));
+        }
+        if (mat == 7.) emit = vec3(.95,.13,.015);
+    }
     float spec = 0.5 * pow(ndl, 50.) / (0.1 + ndl);
     if (light.x > 0.5) {
         vec4 sc = lamp_matrix * vec4(P, 1.);
@@ -58,6 +66,10 @@ void main() {
         }
     }
     vec3 c = vec3(0.67186, 0.85714, 1.) * visibility * (0.8 * ndl * wall + spec) + emit;
+    if (material >= 16.) {
+        // Soft utility lighting keeps hands-off stretches readable between fixtures.
+        c += wall * vec3(.38,.42,.46) / (1. + d * .035);
+    }
     if (mat == 3.)
         c = clamp(vec3(.23301275, .103867, .05822) +
                       dot(texture2D(surface, uv).rgb, vec3(.35, .45, .2)) *

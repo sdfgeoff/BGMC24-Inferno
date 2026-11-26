@@ -65,7 +65,7 @@ pub struct Renderer {
     hud: Pipeline,
     post: Pipeline,
     b: Bindings,
-    walls: [TextureId; 4],
+    walls: [TextureId; 6],
     paper: TextureId,
     options: TextureId,
     target: Option<(RenderPass, TextureId, TextureId, u32, u32)>,
@@ -96,6 +96,14 @@ impl Renderer {
             texture(&mut *g, include_bytes!("../assets/bump.png")),
             texture(&mut *g, include_bytes!("../assets/lamps.png")),
             texture(&mut *g, include_bytes!("../assets/caution.png")),
+            texture(
+                &mut *g,
+                include_bytes!("../artwork/textures/industrial_plate.png"),
+            ),
+            texture(
+                &mut *g,
+                include_bytes!("../artwork/textures/coolant_enamel.png"),
+            ),
         ];
         for &texture in &walls {
             g.texture_generate_mipmaps(texture);
@@ -113,7 +121,15 @@ impl Renderer {
                 ("light", UniformType::Float4),
                 ("lamp_matrix", UniformType::Mat4),
             ],
-            &["surface", "bump", "lamps", "caution", "shadowmap"],
+            &[
+                "surface",
+                "bump",
+                "lamps",
+                "caution",
+                "plate",
+                "enamel",
+                "shadowmap",
+            ],
             PipelineParams {
                 depth_test: Comparison::LessOrEqual,
                 depth_write: true,
@@ -298,7 +314,7 @@ impl Renderer {
         });
         let mut v = std::mem::take(&mut self.verts);
         v.clear();
-        for s in &game.track.segments {
+        for s in game.track.visible_segments() {
             v.extend_from_slice(&s.mesh);
         }
         let lamp = Mat4::perspective_rh_gl(std::f32::consts::PI * 2. / 3., 1., 0.5, 40.) * view;

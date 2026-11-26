@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Default)]
@@ -13,10 +13,50 @@ pub struct Vertex {
 }
 struct Tile {
     entry: &'static str,
-    next: &'static str,
+    gates: Vec<Gate>,
     guided_deck: bool,
-    exit: Mat4,
     mesh: Vec<Vertex>,
+}
+
+#[derive(Clone)]
+struct Gate {
+    profile: &'static str,
+    frame: Mat4,
+    inverse: Mat4,
+    polygon: Vec<Vec2>,
+}
+impl Gate {
+    fn new(profile: &'static str, frame: Mat4, polygon: Vec<Vec2>) -> Self {
+        Self {
+            profile,
+            frame,
+            inverse: frame.inverse(),
+            polygon,
+        }
+    }
+    // Sweep the ship center against the authored convex face. The winding
+    // may be clockwise or counterclockwise. The local forward axis is +Y.
+    fn crossing(&self, from: Vec3, to: Vec3) -> Option<f32> {
+        let a = self.inverse.transform_point3(from);
+        let b = self.inverse.transform_point3(to);
+        if a.y > 0.00001 || b.y <= 0. || b.y - a.y <= 0.000001 {
+            return None;
+        }
+        let t = (-a.y / (b.y - a.y)).clamp(0., 1.);
+        let hit = a.lerp(b, t);
+        let point = Vec2::new(hit.x, hit.z);
+        let mut positive = false;
+        let mut negative = false;
+        for (&u, &v) in self.polygon.iter().zip(self.polygon.iter().cycle().skip(1)) {
+            let side = (v - u).perp_dot(point - u);
+            positive |= side > 0.00001;
+            negative |= side < -0.00001;
+            if positive && negative {
+                return None;
+            }
+        }
+        Some(t)
+    }
 }
 fn word(bytes: &mut &[u8]) -> [u8; 4] {
     let (value, rest) = bytes.split_at(4);
@@ -35,12 +75,28 @@ fn load() -> Vec<Tile> {
     (0..n)
         .map(|_| {
             let entry = interface(&mut data);
-            let next = interface(&mut data);
             let guided_deck = data[0] != 0;
-            data = &data[1..];
-            let exit = Mat4::from_cols_array(&std::array::from_fn(|_| {
-                f32::from_le_bytes(word(&mut data))
-            }));
+            let exits = data[1];
+            data = &data[2..];
+            let gates = (0..exits)
+                .map(|_| {
+                    let profile = interface(&mut data);
+                    let frame = Mat4::from_cols_array(&std::array::from_fn(|_| {
+                        f32::from_le_bytes(word(&mut data))
+                    }));
+                    let points = data[0];
+                    data = &data[1..];
+                    let polygon = (0..points)
+                        .map(|_| {
+                            Vec2::new(
+                                f32::from_le_bytes(word(&mut data)),
+                                f32::from_le_bytes(word(&mut data)),
+                            )
+                        })
+                        .collect();
+                    Gate::new(profile, frame, polygon)
+                })
+                .collect();
             let count = u32::from_le_bytes(word(&mut data));
             let mut f = || f32::from_le_bytes(word(&mut data));
             let mesh = (0..count)
@@ -56,8 +112,7 @@ fn load() -> Vec<Tile> {
             Tile {
                 entry,
                 guided_deck,
-                next,
-                exit,
+                gates,
                 mesh,
             }
         })
@@ -65,15 +120,27 @@ fn load() -> Vec<Tile> {
 }
 pub struct Segment {
     pub start: Mat4,
-    pub exit: Mat4,
+    gates: Vec<Gate>,
+    active_exit: usize,
+    alternatives: Vec<Segment>,
+    lineage: u32,
+    depth: u32,
+    min: Vec3,
+    max: Vec3,
     pub mesh: Vec<Vertex>,
-    next: &'static str,
     guided_deck: bool,
 }
 impl Segment {
     fn deck_below(&self, position: Vec3, direction: Vec3, mut nearest: f32) -> Option<(f32, Vec3)> {
+        if !self.near(position, nearest) {
+            return None;
+        }
         let mut result = None;
-        for f in self.mesh.chunks_exact(3).filter(|f| f[0].material >= 8.) {
+        for f in self
+            .mesh
+            .chunks_exact(3)
+            .filter(|f| f[0].material as u8 & 8 != 0)
+        {
             let [a, b, c] = std::array::from_fn(|i| Vec3::from(f[i].pos));
             let e = b - a;
             let q = c - a;
@@ -94,8 +161,15 @@ impl Segment {
         }
         result.map(|normal| (nearest, normal))
     }
+    fn near(&self, p: Vec3, radius: f32) -> bool {
+        p.cmpge(self.min - Vec3::splat(radius)).all()
+            && p.cmple(self.max + Vec3::splat(radius)).all()
+    }
+    fn visible(&self) -> impl Iterator<Item = &Segment> {
+        std::iter::once(self).chain(self.alternatives.iter())
+    }
     fn new(tile: &Tile, start: Mat4) -> Self {
-        let mesh = tile
+        let mesh: Vec<Vertex> = tile
             .mesh
             .iter()
             .map(|v| Vertex {
@@ -110,9 +184,23 @@ impl Segment {
             .collect();
         Self {
             start,
-            exit: start * tile.exit,
+            gates: tile
+                .gates
+                .iter()
+                .map(|g| Gate::new(g.profile, start * g.frame, g.polygon.clone()))
+                .collect(),
+            active_exit: 0,
+            alternatives: Vec::new(),
+            lineage: 0,
+            depth: 0,
+            min: mesh
+                .iter()
+                .fold(Vec3::splat(f32::INFINITY), |v, p| v.min(p.pos.into())),
+            max: mesh
+                .iter()
+                .fold(Vec3::splat(f32::NEG_INFINITY), |v, p| v.max(p.pos.into())),
             mesh,
-            next: tile.next,
+
             guided_deck: tile.guided_deck,
         }
     }
@@ -122,7 +210,6 @@ pub struct Track {
     pub segments: VecDeque<Segment>,
     pub current: usize,
     seed: u32,
-    next_offset: u32,
 }
 impl Track {
     pub fn new(seed: u32) -> Self {
@@ -140,38 +227,99 @@ impl Track {
             segments,
             current: 0,
             seed,
-            next_offset: 1,
         };
         t.extend();
         t
     }
+    fn child(&self, parent: &Segment, slot: usize) -> Segment {
+        let gate = &parent.gates[slot];
+        let depth = parent.depth.wrapping_add(1);
+        // Linear courses retain the original seed + offset mapping. At a
+        // fork, the stable author-assigned exit slot creates a new sequence.
+        let lineage = if parent.gates.len() == 1 {
+            parent.lineage
+        } else {
+            (parent.lineage ^ depth.wrapping_mul(0x9e3779b9) ^ slot as u32)
+                .wrapping_mul(0x85ebca6b)
+                .rotate_left(13)
+        };
+        let mut choices = self
+            .tiles
+            .iter()
+            .skip(1)
+            .filter(|t| t.entry == gate.profile);
+        let roll = seeded_fraction((self.seed ^ lineage).wrapping_add(depth));
+        let index = (roll * choices.clone().count() as f64) as usize;
+        let mut next = Segment::new(
+            choices.nth(index).expect("validated portal profile"),
+            gate.frame,
+        );
+        next.depth = depth;
+        next.lineage = lineage;
+        next
+    }
     fn extend(&mut self) {
         while self.segments.len() <= self.current + 35 {
-            let prev = self.segments.back().unwrap();
-            let mut choices = self.tiles.iter().skip(1).filter(|t| t.entry == prev.next);
-            let index = (seeded_fraction(self.seed.wrapping_add(self.next_offset))
-                * choices.clone().count() as f64) as usize;
-            self.next_offset += 1;
-            self.segments
-                .push_back(Segment::new(choices.nth(index).unwrap(), prev.exit));
+            let parent = self.segments.back().unwrap();
+            let active = parent.active_exit;
+            let next = self.child(parent, active);
+            let others = (0..parent.gates.len())
+                .filter(|&slot| slot != active)
+                .flat_map(|slot| {
+                    let first = self.child(parent, slot);
+                    let second = self.child(&first, 0);
+                    [first, second]
+                })
+                .collect();
+            self.segments.back_mut().unwrap().alternatives = others;
+            self.segments.push_back(next);
         }
     }
-    pub fn advance(&mut self, pos: Vec3) -> bool {
-        let s = &self.segments[self.current];
-        let forward = (pos - s.exit.w_axis.truncate()).dot(s.exit.y_axis.truncate()) > 0.;
-        let reverse = self.current > 0
-            && (pos - s.start.w_axis.truncate()).dot(s.start.y_axis.truncate()) < 0.;
-        if forward {
-            self.current += 1;
-            if self.current > 35 {
-                self.segments.pop_front();
-                self.current -= 1;
+    pub fn level_seed(&self) -> u32 {
+        self.seed
+    }
+    pub fn visible_segments(&self) -> impl Iterator<Item = &Segment> {
+        self.segments.iter().flat_map(Segment::visible)
+    }
+    pub fn advance(&mut self, mut from: Vec3, to: Vec3) -> bool {
+        let mut reversed = false;
+        loop {
+            let here = &self.segments[self.current];
+            if let Some((slot, t)) = here
+                .gates
+                .iter()
+                .enumerate()
+                .filter_map(|(i, g)| g.crossing(from, to).map(|t| (i, t)))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+            {
+                if slot != here.active_exit {
+                    self.segments.truncate(self.current + 1);
+                    self.segments[self.current].active_exit = slot;
+                    self.extend();
+                }
+                from = from.lerp(to, t);
+                self.current += 1;
+                if self.current > 35 {
+                    self.segments.pop_front();
+                    self.current -= 1;
+                }
+                self.extend();
+            } else if self.current > 0 {
+                let previous = &self.segments[self.current - 1];
+                let gate = &previous.gates[previous.active_exit];
+                if let Some(t) = gate.crossing(to, from) {
+                    // The reverse intersection is parameterised from 'to'.
+                    from = to.lerp(from, t);
+                    self.current -= 1;
+                    reversed = true;
+                } else {
+                    break;
+                }
+            } else {
+                break;
             }
-            self.extend();
-        } else if reverse {
-            self.current -= 1;
         }
-        reverse
+        reversed
     }
     pub fn outside_guided_deck(&self, position: Vec3) -> bool {
         let segment = &self.segments[self.current];
@@ -191,6 +339,7 @@ impl Track {
                 .iter()
                 .skip(self.current.saturating_sub(4))
                 .take(10)
+                .flat_map(Segment::visible)
             {
                 if let Some((distance, normal)) = seg.deck_below(position, direction, nearest) {
                     nearest = distance;
@@ -206,17 +355,16 @@ impl Track {
     }
     pub fn contacts(&self, pos: Vec3) -> Vec<(usize, Vec3, f32)> {
         let mut contacts = Vec::new();
-        for (index, s) in self
+        for s in self
             .segments
             .iter()
             .skip(self.current.saturating_sub(2))
-            .take(if self.current >= 2 {
-                5
-            } else {
-                self.current + 3
-            })
-            .enumerate()
+            .take(self.current.min(2) + 3)
+            .flat_map(Segment::visible)
         {
+            if !s.near(pos, 0.255) {
+                continue;
+            }
             let mut deepest = [None, None];
             for face in s.mesh.chunks_exact(3) {
                 let [a, b, c] = std::array::from_fn(|i| Vec3::from(face[i].pos));
@@ -251,19 +399,17 @@ impl Track {
                     continue;
                 }
                 let normal = if len > 1e-6 { delta / len } else { n };
-                let group = (face[0].material >= 8.) as usize;
+                let group = (face[0].material as u8 & 8 != 0) as usize;
                 if deepest[group].is_none_or(|(_, d)| len < d) {
                     deepest[group] = Some((normal, len));
                 }
             }
-            let offset = self.next_offset as usize - self.segments.len()
-                + self.current.saturating_sub(2)
-                + index;
+            let offset = (s.depth ^ s.lineage.rotate_left(9)) as usize;
             contacts.extend(
                 deepest
                     .into_iter()
                     .enumerate()
-                    .filter_map(|(k, val)| val.map(|(n, d)| (offset * 2 + k, n, d))),
+                    .filter_map(|(k, val)| val.map(|(n, d)| (offset.wrapping_mul(2) + k, n, d))),
             );
         }
         contacts
@@ -327,7 +473,6 @@ mod tests {
             segments,
             current: 0,
             seed: 0,
-            next_offset: 1,
         }
     }
 
@@ -335,12 +480,12 @@ mod tests {
     fn industrial_routes_clear_the_player_and_guide_the_bridge() {
         // The documented showcase seeds must reach the promised tile after
         // the opening adapter, using the normal generator and placement.
-        for (seed, index) in [(114, 17), (21, 21)] {
+        for (seed, index) in [(193, 17), (22, 21)] {
             let generated = Track::new(seed);
             let expected = &generated.tiles[index];
             let reached = &generated.segments[2];
             assert_eq!(reached.mesh.len(), expected.mesh.len());
-            assert_eq!(reached.next, expected.next);
+            assert_eq!(reached.gates[0].profile, expected.gates[0].profile);
             assert_eq!(reached.guided_deck, expected.guided_deck);
         }
         let fork = isolated_tile(17);
@@ -349,22 +494,20 @@ mod tests {
         for side in [-1., 1.] {
             routes.push((
                 &fork,
-                vec![(0., 0.), (2.8 * side, 8.), (2.8 * side, 18.), (0., 28.)],
+                vec![
+                    (0., 0.),
+                    (2.55 * side, 9.),
+                    (3.1 * side, 12.),
+                    (4.35 * side, 16.),
+                    (6.6 * side, 21.),
+                ],
             ));
         }
-        routes.push((
-            &room,
-            vec![
-                (0., 0.),
-                (0., 3.),
-                (0.3, 6.),
-                (1.15, 10.),
-                (2.1, 15.),
-                (1.6, 21.),
-                (0.45, 26.),
-                (0., 30.),
-            ],
-        ));
+        let pump = isolated_tile(25);
+        let fan = isolated_tile(26);
+        for (track, sway) in [(&room, 0.), (&pump, 0.85), (&fan, -0.85)] {
+            routes.push((track, vec![(0., 0.), (sway, 5.), (0., 10.)]));
+        }
         for (track, route) in routes {
             for leg in route.windows(2) {
                 let [(ax, ay), (bx, by)] = [leg[0], leg[1]];
@@ -387,23 +530,51 @@ mod tests {
                 }
             }
         }
-        assert!(room.outside_guided_deck(Vec3::new(-2., 15., 0.)));
-        assert!(room.outside_guided_deck(Vec3::new(2.1, 15., -2.)));
+        assert!(room.outside_guided_deck(Vec3::new(-2., 5., 0.)));
+        assert!(room.outside_guided_deck(Vec3::new(0., 5., -2.)));
         for index in [15, 16, 20] {
             let track = isolated_tile(index);
-            let exit = track.segments[0].exit;
+            let exit = track.segments[0].gates[0].frame;
             assert!(exit.y_axis.x.abs() > 0.4 && exit.z_axis.x.abs() > 0.2);
         }
     }
+    #[test]
+    fn fork_selection_is_bounded_and_repeatable_when_revisited() {
+        let mut track = isolated_tile(17);
+        track.extend();
+        for slot in [1, 0, 1] {
+            let gate = track.segments[0].gates[slot].clone();
+            let p = |x, y| gate.frame.transform_point3(Vec3::new(x, y, 0.));
+            assert!(gate.crossing(p(3., -0.5), p(3., 0.5)).is_none());
+            assert!(gate.crossing(p(0., -0.5), p(0., 0.5)).is_some());
+            track.advance(p(0., -0.5), p(0., 0.5));
+            assert_eq!(track.current, 1);
+            assert_eq!(track.segments[1].start, gate.frame);
+            let expected = track.child(&track.segments[0], slot);
+            assert_eq!(track.segments[1].lineage, expected.lineage);
+            assert_eq!(track.segments[1].mesh.len(), expected.mesh.len());
+            assert!(track.advance(p(0., 0.5), p(0., -0.5)));
+            assert_eq!(track.current, 0);
+        }
+        for (left, right) in [(15, 23), (16, 24), (20, 22), (4, 5), (6, 7)] {
+            let a = track.tiles[left].gates[0].frame.y_axis;
+            let b = track.tiles[right].gates[0].frame.y_axis;
+            assert!((a.x + b.x).abs() < 0.0001 && (a.z + b.z).abs() < 0.0001);
+        }
+    }
+
     #[test]
     fn authored_tiles_join_and_course_stays_bounded() {
         let mut track = Track::new(123);
         assert!(track.tiles.len() > 1);
         for _ in 0..250 {
             let i = track.current;
-            let exit = track.segments[i].exit;
+            let exit = track.segments[i].gates[0].frame;
             assert_eq!(exit, track.segments[i + 1].start);
-            track.advance(exit.transform_point3(Vec3::Y * 0.01));
+            track.advance(
+                exit.transform_point3(-Vec3::Y * 0.01),
+                exit.transform_point3(Vec3::Y * 0.01),
+            );
             assert_eq!(exit, track.segments[track.current].start);
             assert!(track.segments.len() <= 71);
         }

@@ -29,6 +29,12 @@ pub(crate) fn labels(
         Screen::Score => {
             label(-4.1, 1.9, 0.8, &format!("Score:   {:06}", game.score()));
             label(-4.1, 1.1, 0.8, &format!("Best:      {:06}", game.best));
+            label(
+                -4.1,
+                -1.98,
+                0.24,
+                &format!("Level seed: {}", game.track.level_seed()),
+            );
             label(-4.1, 0.4, 0.4, "Achievements:");
             for (i, pair) in game.achievements.chunks(2).enumerate() {
                 label(

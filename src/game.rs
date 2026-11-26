@@ -181,8 +181,9 @@ impl Game {
             let dir = self.ori.inverse() * normal;
             self.hit_angle = dir.z.atan2(dir.x);
         }
+        let previous_position = self.pos;
         self.pos += self.vel * DT;
-        if self.track.advance(self.pos) {
+        if self.track.advance(previous_position, self.pos) {
             self.shield -= 0.1;
         }
         self.shield = (self.shield + DT / 60.).min(0.5);

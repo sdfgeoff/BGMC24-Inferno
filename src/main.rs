@@ -93,7 +93,7 @@ impl App {
         self.keys.clear();
     }
     fn start(&mut self) {
-        self.seed = self.seed.wrapping_add(7919) % 1000;
+        self.seed = self.seed.wrapping_add(7919);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(seed) = std::env::var("INFERNO_SEED")
             .ok()
