@@ -30,6 +30,10 @@ struct App {
     warp: bool,
     time: f64,
     carry: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    fps_since: std::time::Instant,
+    #[cfg(not(target_arch = "wasm32"))]
+    fps_frames: u32,
     resume: Screen,
 
     seed: u32,
@@ -79,6 +83,10 @@ impl App {
             warp: false,
             time: date::now(),
             carry: 0.,
+            #[cfg(not(target_arch = "wasm32"))]
+            fps_since: std::time::Instant::now(),
+            #[cfg(not(target_arch = "wasm32"))]
+            fps_frames: 0,
             resume: Screen::Flight,
 
             seed,
@@ -210,6 +218,18 @@ impl EventHandler for App {
     }
     fn draw(&mut self) {
         self.r.draw(&self.g, &self.s, self.resume);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.fps_frames += 1;
+            let now = std::time::Instant::now();
+            let elapsed = now.duration_since(self.fps_since);
+            if elapsed.as_secs() >= 5 {
+                let fps = f64::from(self.fps_frames) / elapsed.as_secs_f64();
+                println!("FPS: {fps:.1}");
+                self.fps_frames = 0;
+                self.fps_since = now;
+            }
+        }
     }
     fn raw_mouse_motion(&mut self, dx: f32, dy: f32) {
         if self.g.screen == Screen::Flight {
