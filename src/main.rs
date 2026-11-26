@@ -262,7 +262,7 @@ impl EventHandler for App {
                         self.s.fx ^= true;
                     }
                 } else if (-0.09..0.23).contains(&y) && (-2.74..0.8).contains(&x) {
-                    self.s.haze = self.s.haze.next();
+                    self.s.haze ^= true;
                 } else if (y - 0.357).abs() < 0.22 && (-2.74..2.27).contains(&x) {
                     if x < -0.23 {
                         self.s.sounds ^= true;

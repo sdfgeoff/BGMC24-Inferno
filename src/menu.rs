@@ -67,7 +67,7 @@ pub(crate) fn labels(
                 flag(settings.fx),
                 flag(settings.sounds),
                 flag(settings.shading),
-                settings.haze.label(),
+                if settings.haze { "ON" } else { "OFF" },
                 settings.sx,
                 settings.sy,
                 flag(settings.invert)

@@ -7,6 +7,7 @@ use miniquad::*;
 
 // Keep triangle boundaries intact when a scene exceeds one 16-bit index buffer.
 const VERTICES_PER_DRAW: usize = 60_000;
+const HAZE_SCATTERING: f32 = 0.012;
 const FIXTURE_LIMIT: usize = 32;
 const FIXTURE_DISTANCE: f32 = 100.;
 // At the edge of a fixture's influence, its strongest untapered RGB channel
@@ -364,7 +365,7 @@ impl Renderer {
             eye.x,
             eye.y,
             eye.z,
-            settings.haze.scattering(),
+            if settings.haze { HAZE_SCATTERING } else { 0. },
             settings.shading as u8 as f32,
             (game.ori * Vec3::Y).x,
             (game.ori * Vec3::Y).y,
