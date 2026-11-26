@@ -288,6 +288,10 @@ impl EventHandler for App {
         if repeat {
             return;
         }
+        if k == KeyCode::G {
+            self.r.fixture_mode = (self.r.fixture_mode + 1) % 3;
+            return;
+        }
         if k == KeyCode::Escape {
             self.pause();
             return;

@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Vec2, Vec3, Vec4};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Default)]
@@ -11,7 +11,37 @@ pub struct Vertex {
     pub noise_uv: [f32; 2],
     pub tangent: [f32; 4],
 }
+// xyz is the emitting surface centre; w scales intensity by its area.
+fn surface_fixtures(mesh: &[Vertex]) -> Vec<Vec4> {
+    let mut triangles = mesh.chunks_exact(3).peekable();
+    let mut fixtures = Vec::new();
+    while let Some(face) = triangles.next() {
+        if face[0].material as u8 & 23 != 22 {
+            continue;
+        }
+        let measure = |tri: &[Vertex]| {
+            let [a, b, c] = std::array::from_fn(|i| Vec3::from(tri[i].pos));
+            let area = (b - a).cross(c - a).length() * 0.5;
+            ((a + b + c) * (area / 3.), area)
+        };
+        let (mut moment, mut area) = measure(face);
+        // The Blender exporter emits quads as (a,b,c), (a,c,d).
+        if let Some(other) = triangles.next_if(|t| {
+            t[0].material == face[0].material && t[0].pos == face[0].pos && t[1].pos == face[2].pos
+        }) {
+            let (m, a) = measure(other);
+            moment += m;
+            area += a;
+        }
+        if area > 1e-6 {
+            fixtures.push((moment / area).extend(area));
+        }
+    }
+    fixtures
+}
+
 struct Tile {
+    fixtures: Vec<Vec4>,
     entry: &'static str,
     gates: Vec<Gate>,
     mesh: Vec<Vertex>,
@@ -97,7 +127,7 @@ fn load() -> Vec<Tile> {
                 .collect();
             let count = u32::from_le_bytes(word(&mut data));
             let mut f = || f32::from_le_bytes(word(&mut data));
-            let mesh = (0..count)
+            let mesh: Vec<Vertex> = (0..count)
                 .map(|_| Vertex {
                     pos: [f(), f(), f()],
                     normal: [f(), f(), f()],
@@ -107,11 +137,17 @@ fn load() -> Vec<Tile> {
                     tangent: [f(), f(), f(), f()],
                 })
                 .collect();
-            Tile { entry, gates, mesh }
+            Tile {
+                fixtures: surface_fixtures(&mesh),
+                entry,
+                gates,
+                mesh,
+            }
         })
         .collect()
 }
 pub struct Segment {
+    pub fixtures: Vec<Vec4>,
     pub start: Mat4,
     gates: Vec<Gate>,
     active_exit: usize,
@@ -189,6 +225,11 @@ impl Segment {
             .collect();
         Self {
             start,
+            fixtures: tile
+                .fixtures
+                .iter()
+                .map(|f| start.transform_point3(f.truncate()).extend(f.w))
+                .collect(),
             gates: tile
                 .gates
                 .iter()
@@ -490,6 +531,22 @@ fn seeded_fraction(seed: u32) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gallery_fixtures_follow_rotated_tiles() {
+        let tiles = load();
+        let gallery = &tiles[15];
+        assert!(!gallery.fixtures.is_empty());
+        let transform = Mat4::from_translation(Vec3::new(9., 4., -2.)) * Mat4::from_rotation_z(0.7);
+        let placed = Segment::new(gallery, transform);
+        for (local, world) in gallery.fixtures.iter().zip(placed.fixtures) {
+            assert_eq!(
+                world.truncate(),
+                transform.transform_point3(local.truncate())
+            );
+            assert!(world.w > 0. && world.w == local.w);
+        }
+    }
 
     fn isolated_tile(index: usize) -> Track {
         let tiles = load();

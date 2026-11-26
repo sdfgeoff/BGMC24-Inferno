@@ -7,6 +7,7 @@ use miniquad::*;
 
 // Keep triangle boundaries intact when a scene exceeds one 16-bit index buffer.
 const VERTICES_PER_DRAW: usize = 60_000;
+const FIXTURE_LIMIT: usize = 12;
 const VS: &str = include_str!("shaders/scene.vert");
 const WORLD: &str = include_str!("shaders/world.frag");
 const SHADOW: &str = include_str!("shaders/shadow.frag");
@@ -16,16 +17,13 @@ const OVERLAY: &str = include_str!("shaders/cockpit.frag");
 fn pipeline(
     g: &mut dyn RenderingBackend,
     frag: &str,
-    uniforms: &[(&str, UniformType)],
+    uniforms: &[UniformDesc],
     images: &[&str],
     params: PipelineParams,
 ) -> Pipeline {
     let meta = ShaderMeta {
         uniforms: UniformBlockLayout {
-            uniforms: uniforms
-                .iter()
-                .map(|(n, t)| UniformDesc::new(n, *t))
-                .collect(),
+            uniforms: uniforms.to_vec(),
         },
         images: images.iter().map(|s| s.to_string()).collect(),
     };
@@ -53,6 +51,7 @@ fn pipeline(
     )
 }
 pub struct Renderer {
+    pub fixture_mode: u8,
     g: Box<dyn RenderingBackend>,
     cockpit: crate::cockpit::Cockpit,
     overlay: Pipeline,
@@ -120,10 +119,11 @@ impl Renderer {
             &mut *g,
             WORLD,
             &[
-                ("matrix", UniformType::Mat4),
-                ("eye", UniformType::Float4),
-                ("light", UniformType::Float4),
-                ("lamp_matrix", UniformType::Mat4),
+                UniformDesc::new("matrix", UniformType::Mat4),
+                UniformDesc::new("eye", UniformType::Float4),
+                UniformDesc::new("light", UniformType::Float4),
+                UniformDesc::new("lamp_matrix", UniformType::Mat4),
+                UniformDesc::new("fixtures[0]", UniformType::Float4).array(FIXTURE_LIMIT),
             ],
             &[
                 "surface",
@@ -144,7 +144,7 @@ impl Renderer {
         let shadow = pipeline(
             &mut *g,
             SHADOW,
-            &[("matrix", UniformType::Mat4)],
+            &[UniformDesc::new("matrix", UniformType::Mat4)],
             &[],
             PipelineParams {
                 depth_write: true,
@@ -155,7 +155,10 @@ impl Renderer {
         let blur = pipeline(
             &mut *g,
             BLUR,
-            &[("matrix", UniformType::Mat4), ("axis", UniformType::Float4)],
+            &[
+                UniformDesc::new("matrix", UniformType::Mat4),
+                UniformDesc::new("axis", UniformType::Float4),
+            ],
             &["atlas"],
             Default::default(),
         );
@@ -179,7 +182,7 @@ impl Renderer {
         let hud = pipeline(
             &mut *g,
             HUD,
-            &[("matrix", UniformType::Mat4)],
+            &[UniformDesc::new("matrix", UniformType::Mat4)],
             &["atlas"],
             PipelineParams {
                 color_blend: Some(BlendState::new(
@@ -195,7 +198,7 @@ impl Renderer {
         let overlay = pipeline(
             &mut *g,
             OVERLAY,
-            &[("matrix", UniformType::Mat4)],
+            &[UniformDesc::new("matrix", UniformType::Mat4)],
             &["graph", "noise"],
             PipelineParams {
                 color_blend: Some(BlendState::new(
@@ -210,9 +213,9 @@ impl Renderer {
             &mut *g,
             include_str!("shaders/flight_filter.frag"),
             &[
-                ("matrix", UniformType::Mat4),
-                ("effect", UniformType::Float4),
-                ("center", UniformType::Float4),
+                UniformDesc::new("matrix", UniformType::Mat4),
+                UniformDesc::new("effect", UniformType::Float4),
+                UniformDesc::new("center", UniformType::Float4),
             ],
             &["atlas", "depth"],
             Default::default(),
@@ -232,6 +235,7 @@ impl Renderer {
             images: vec![walls[0]],
         };
         Self {
+            fixture_mode: 1,
             g,
             world,
             shadow,
@@ -297,7 +301,7 @@ impl Renderer {
             eye.x,
             eye.y,
             eye.z,
-            1.,
+            self.fixture_mode as f32,
             settings.shading as u8 as f32,
             (game.ori * Vec3::Y).x,
             (game.ori * Vec3::Y).y,
@@ -325,6 +329,24 @@ impl Renderer {
             }
         }
         u.extend(lamp.to_cols_array());
+        let mut nearby: Vec<_> = game
+            .track
+            .visible_segments()
+            .flat_map(|segment| &segment.fixtures)
+            .map(|f| (eye.distance(f.truncate()), *f))
+            .filter(|(d, _)| *d < 32.)
+            .collect();
+        nearby.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Fade at the selection boundary to avoid a flash when lights exchange slots.
+        let limit = nearby.get(FIXTURE_LIMIT).map_or(32., |entry| entry.0);
+        let mut fixtures = [[0.; 4]; FIXTURE_LIMIT];
+        for (dst, (distance, f)) in fixtures.iter_mut().zip(nearby) {
+            *dst = f
+                .truncate()
+                .extend(f.w * ((limit - distance) / 3.).clamp(0., 1.))
+                .to_array();
+        }
+        u.extend(fixtures.into_iter().flatten());
         if settings.shading {
             self.g.begin_pass(
                 Some(self.shadow_targets[0].0),

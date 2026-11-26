@@ -19,6 +19,8 @@ Run `dist/linux/inferno` or open `http://localhost:8000` in a WebGL2 browser. Cl
 
 For a quick flight through the new industrial sections, run `INFERNO_SEED=193 dist/linux/inferno` for the coolant fork, or use seed `22` for the turbine bridge. The browser equivalents are `?seed=193` and `?seed=22`.
 
+On the real-time fixture experiment, press **G** to cycle fixtures, fixtures with local haze, and headlamp only. Coolant-gallery diffusers supply up to 12 nearby, area-weighted point lights. Their diffuse and specular response is evaluated per pixel; haze is an optional camera-ray approximation. Only the headlamp currently casts shadows. Seed 193 leads to a fork with the coolant route on the left.
+
 The score screen displays the level seed. With the same build and seed, the tile at each step depends only on the step number and the exit slots chosen at forks. Audio and visual effects have their own state. Changing the tile catalog or its ordering can change an existing seed’s course.
 
 ## Edit and export artwork

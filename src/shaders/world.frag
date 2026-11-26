@@ -8,7 +8,7 @@ varying float M;
 varying vec4 T;
 uniform mat4 lamp_matrix;
 uniform sampler2D shadowmap, surface, bump, lamps, caution, plate, enamel, relief;
-uniform vec4 eye, light;
+uniform vec4 eye, light, fixtures[12];
 vec3 linearize(vec3 c) { return pow((c + 0.055) / 1.055, vec3(2.4)); }
 vec3 displayColor(vec3 c) {
     return mix(12.92 * c, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - 0.055,
@@ -73,6 +73,35 @@ void main() {
         }
     }
     vec3 c = vec3(0.67186, 0.85714, 1.) * visibility * (0.8 * ndl * wall + spec) + emit;
+    if (eye.w > .5) {
+        vec3 fixtureLight = vec3(0.);
+        float scatter = 0.;
+        for (int i = 0; i < 12; ++i) {
+            vec4 lamp = fixtures[i];
+            if (lamp.w <= 0.) continue;
+            vec3 toLamp = lamp.xyz - P;
+            float r2 = dot(toLamp, toLamp);
+            if (r2 < 49.) {
+                vec3 L = toLamp * inversesqrt(max(.0001, r2));
+                vec3 H = normalize(L - dir);
+                float incidence = max(0., dot(-n, L));
+                float gloss = mat == 4. ? 48. : 17.;
+                float highlight = pow(max(0., dot(-n, H)), gloss) * (gloss + 2.) * .012;
+                float falloff = (1. - smoothstep(25., 49., r2)) / (.5 + r2);
+                fixtureLight += (wall + highlight) * (incidence * falloff * lamp.w * 4.);
+            }
+            if (eye.w > 1.5) {
+                // Length of the visible camera ray inside a small pool of haze.
+                vec3 offset = lamp.xyz - eye.xyz;
+                float t = dot(offset, dir);
+                vec3 perp = offset - t * dir;
+                float chord = sqrt(max(0., 6.25 - dot(perp, perp)));
+                float visible = max(0., min(d, t + chord) - max(0., t - chord));
+                scatter += visible * chord * chord * lamp.w * .010;
+            }
+        }
+        c += vec3(.76,.95,1.) * (fixtureLight + scatter);
+    }
     if (mat == 3.)
         c = clamp(vec3(.23301275, .103867, .05822) +
                       dot(texture2D(surface, uv).rgb, vec3(.35, .45, .2)) *
