@@ -8,7 +8,7 @@ uniform vec4 baseFinish, emission, properties, layers;
 varying vec4 T;
 uniform mat4 lamp_matrix;
 uniform sampler2D shadowmap, surface, bump, lamps;
-uniform vec4 eye, light, fixtures[12], fixtureColors[12];
+uniform vec4 eye, light, fixtures[32], fixtureColors[32];
 vec3 linearize(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(.04045), c)); }
 vec3 displayColor(vec3 c) {
     return mix(12.92 * c, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - 0.055,
@@ -55,18 +55,20 @@ void main() {
     if (eye.w > .5) {
         vec3 fixtureLight = vec3(0.);
         vec3 scatter = vec3(0.);
-        for (int i = 0; i < 12; ++i) {
+        for (int i = 0; i < 32; ++i) {
             vec4 lamp = fixtures[i];
             if (lamp.w <= 0.) continue;
             vec3 intensity = fixtureColors[i].rgb * lamp.w / 39.4784;
             vec3 toLamp = lamp.xyz - P;
             float r2 = dot(toLamp, toLamp);
-            if (r2 < 49.) {
+            float normalizedR2 = r2 * fixtureColors[i].w;
+            if (normalizedR2 < 1.) {
                 vec3 L = toLamp * inversesqrt(max(.0001, r2));
                 vec3 H = normalize(L - dir);
                 float incidence = max(0., dot(-n, L));
                 float highlight = pow(max(0., dot(-n, H)), gloss) * (gloss + 2.) * .012;
-                float falloff = (1. - smoothstep(25., 49., r2)) / (.5 + r2);
+                float window = 1. - normalizedR2 * normalizedR2;
+                float falloff = window * window / (.5 + r2);
                 fixtureLight += (wall + specColor * highlight) * (incidence * falloff * intensity);
             }
             if (eye.w > 1.5) {

@@ -7,7 +7,11 @@ use miniquad::*;
 
 // Keep triangle boundaries intact when a scene exceeds one 16-bit index buffer.
 const VERTICES_PER_DRAW: usize = 60_000;
-const FIXTURE_LIMIT: usize = 12;
+const FIXTURE_LIMIT: usize = 32;
+const FIXTURE_DISTANCE: f32 = 100.;
+// At the edge of a fixture's influence, its strongest untapered RGB channel
+// would contribute this much linear light to a directly facing white surface.
+const FIXTURE_THRESHOLD: f32 = 0.003;
 const VS: &str = include_str!("shaders/scene.vert");
 const WORLD: &str = include_str!("shaders/world.frag");
 const SHADOW: &str = include_str!("shaders/shadow.frag");
@@ -402,17 +406,21 @@ impl Renderer {
             .visible_segments()
             .flat_map(|segment| &segment.fixtures)
             .map(|f| (eye.distance(f.position), *f))
-            .filter(|(d, _)| *d < 32.)
+            .filter(|(d, _)| *d < FIXTURE_DISTANCE)
             .collect();
         nearby.sort_by(|a, b| a.0.total_cmp(&b.0));
         // Fade at the selection boundary to avoid a flash when lights exchange slots.
-        let limit = nearby.get(FIXTURE_LIMIT).map_or(32., |entry| entry.0);
+        let limit = nearby
+            .get(FIXTURE_LIMIT)
+            .map_or(FIXTURE_DISTANCE, |entry| entry.0);
         let mut fixtures = [[0.; 4]; FIXTURE_LIMIT];
         let mut colors = [[0.; 4]; FIXTURE_LIMIT];
         for (i, (distance, f)) in nearby.into_iter().take(FIXTURE_LIMIT).enumerate() {
             let fade = ((limit - distance) / 3.).clamp(0., 1.);
             fixtures[i] = f.position.extend(f.watts * fade).to_array();
-            colors[i] = f.color.extend(0.).to_array();
+            let peak = f.watts * f.color.max_element() / std::f32::consts::TAU.powi(2);
+            let inverse_radius_squared = FIXTURE_THRESHOLD / peak.max(f32::MIN_POSITIVE);
+            colors[i] = f.color.extend(inverse_radius_squared).to_array();
         }
         u.extend(fixtures.into_iter().flatten());
         u.extend(colors.into_iter().flatten());
