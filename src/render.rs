@@ -64,7 +64,8 @@ pub struct Renderer {
     hud: Pipeline,
     post: Pipeline,
     b: Bindings,
-    walls: [TextureId; 7],
+    materials: Vec<TrackMaterial>,
+    batches: Vec<Vec<Vertex>>,
     paper: TextureId,
     menu_surface: Pipeline,
     menu_scene: [f32; 24],
@@ -89,32 +90,63 @@ fn texture(g: &mut dyn RenderingBackend, bytes: &[u8]) -> TextureId {
         &pixels,
     )
 }
+struct TrackMaterial {
+    images: [TextureId; 3],
+    params: [f32; 16],
+}
+
+fn track_materials(g: &mut dyn RenderingBackend) -> Vec<TrackMaterial> {
+    use std::io::Read;
+    fn word(input: &mut &[u8]) -> [u8; 4] {
+        let mut bytes = [0; 4];
+        input.read_exact(&mut bytes).expect("track material bundle");
+        bytes
+    }
+    let mut input = include_bytes!("../generated/track_materials.bin").as_slice();
+    let white = g.new_texture_from_rgba8(1, 1, &[255; 4]);
+    let mut textures = Vec::new();
+    for _ in 0..u32::from_le_bytes(word(&mut input)) {
+        let len = u32::from_le_bytes(word(&mut input)) as usize;
+        let (png, remaining) = input.split_at(len);
+        let id = texture(g, png);
+        g.texture_generate_mipmaps(id);
+        g.texture_set_filter(id, FilterMode::Linear, MipmapFilterMode::Linear);
+        g.texture_set_wrap(id, TextureWrap::Repeat, TextureWrap::Repeat);
+        textures.push(id);
+        input = remaining;
+    }
+    let records = (0..u32::from_le_bytes(word(&mut input)))
+        .map(|_| {
+            let images = std::array::from_fn(|_| {
+                let index = i32::from_le_bytes(word(&mut input));
+                if index == -1 {
+                    white
+                } else {
+                    textures[index as usize]
+                }
+            });
+            let params = std::array::from_fn(|_| f32::from_le_bytes(word(&mut input)));
+            TrackMaterial { images, params }
+        })
+        .collect();
+    assert!(input.is_empty());
+    records
+}
+
 impl Renderer {
     pub fn new() -> Self {
         let mut g = window::new_rendering_backend();
         let walls = [
             texture(&mut *g, include_bytes!("../generated/surface.png")),
             texture(&mut *g, include_bytes!("../generated/bump.png")),
-            texture(&mut *g, include_bytes!("../generated/lamps.png")),
             texture(&mut *g, include_bytes!("../generated/caution.png")),
-            texture(
-                &mut *g,
-                include_bytes!("../artwork/textures/industrial_plate.png"),
-            ),
-            texture(
-                &mut *g,
-                include_bytes!("../artwork/textures/coolant_enamel.png"),
-            ),
-            texture(
-                &mut *g,
-                include_bytes!("../artwork/textures/industrial_normals.png"),
-            ),
         ];
         for &texture in &walls {
             g.texture_generate_mipmaps(texture);
             g.texture_set_filter(texture, FilterMode::Linear, MipmapFilterMode::Linear);
             g.texture_set_wrap(texture, TextureWrap::Repeat, TextureWrap::Repeat);
         }
+        let materials = track_materials(&mut *g);
         let paper = g.new_texture_from_rgba8(1, 1, &[255; 4]);
         let menu_surface = pipeline(
             &mut *g,
@@ -138,17 +170,12 @@ impl Renderer {
                 UniformDesc::new("lamp_matrix", UniformType::Mat4),
                 UniformDesc::new("fixtures[0]", UniformType::Float4).array(FIXTURE_LIMIT),
                 UniformDesc::new("fixtureColors[0]", UniformType::Float4).array(FIXTURE_LIMIT),
+                UniformDesc::new("baseFinish", UniformType::Float4),
+                UniformDesc::new("emission", UniformType::Float4),
+                UniformDesc::new("properties", UniformType::Float4),
+                UniformDesc::new("layers", UniformType::Float4),
             ],
-            &[
-                "surface",
-                "bump",
-                "lamps",
-                "caution",
-                "plate",
-                "enamel",
-                "relief",
-                "shadowmap",
-            ],
+            &["surface", "lamps", "bump", "shadowmap"],
             PipelineParams {
                 depth_test: Comparison::LessOrEqual,
                 depth_write: true,
@@ -260,7 +287,7 @@ impl Renderer {
                 let bindings = Bindings {
                     vertex_buffers: vec![buffer],
                     index_buffer: b.index_buffer,
-                    images: vec![walls[0], walls[1], walls[3]],
+                    images: vec![walls[0], walls[1], walls[2]],
                 };
                 menu_batches.push((bindings, batch.finish, vertices.len() as i32));
             }
@@ -279,7 +306,8 @@ impl Renderer {
             hud,
             post,
             b,
-            walls,
+            batches: vec![Vec::new(); materials.len()],
+            materials,
             paper,
             menu_surface,
             menu_scene: panel.scene,
@@ -355,9 +383,16 @@ impl Renderer {
         });
         let mut v = std::mem::take(&mut self.verts);
         v.clear();
+        let mut batches = std::mem::take(&mut self.batches);
         let lamp = Mat4::perspective_rh_gl(std::f32::consts::PI * 2. / 3., 1., 0.5, 40.) * view;
         for s in game.track.visible_segments() {
-            if s.in_frustum(camera) || (settings.shading && s.in_frustum(lamp)) {
+            if s.in_frustum(camera) {
+                for triangle in s.mesh.chunks_exact(3) {
+                    let index = triangle[0].material as usize >> 4;
+                    batches[index].extend_from_slice(triangle);
+                }
+            }
+            if settings.shading && s.in_frustum(lamp) {
                 v.extend_from_slice(&s.mesh);
             }
         }
@@ -406,9 +441,21 @@ impl Renderer {
         }
         self.g
             .begin_pass(Some(p), PassAction::clear_color(0., 0., 0., 1.));
-        self.b.images = self.walls.to_vec();
-        self.b.images.push(self.shadow_targets[2].1);
-        self.submit(self.world, &v, &u);
+        let common = u.len();
+        for (index, batch) in batches.iter_mut().enumerate() {
+            if batch.is_empty() {
+                continue;
+            }
+            let material = &self.materials[index];
+            self.b.images.clear();
+            self.b.images.extend(material.images);
+            self.b.images.push(self.shadow_targets[2].1);
+            u.truncate(common);
+            u.extend(material.params);
+            self.submit(self.world, batch, &u);
+            batch.clear();
+        }
+        self.batches = batches;
         self.verts = v;
         self.g.end_render_pass();
         self.g

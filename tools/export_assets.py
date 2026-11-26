@@ -2,6 +2,9 @@
 """Build embedded assets from editable Blender scenes and source textures."""
 
 import argparse
+import io
+import json
+import struct
 import os
 import shutil
 import subprocess
@@ -54,6 +57,20 @@ def export_scene(target, blender, stage):
         env=env,
         check=True,
     )
+
+    if target == "track":
+        images, materials = json.loads((stage / "track-materials.json").read_text())
+        with (stage / "generated/track_materials.bin").open("wb") as out:
+            out.write(struct.pack("<I", len(images)))
+            for path in images:
+                with Image.open(path) as image:
+                    png = io.BytesIO()
+                    image.convert("RGBA").save(png, format="PNG")
+                out.write(struct.pack("<I", png.tell()))
+                out.write(png.getbuffer())
+            out.write(struct.pack("<I", len(materials)))
+            for textures, params in materials:
+                out.write(struct.pack("<3i16f", *textures, *params))
 
 
 def executable(name):

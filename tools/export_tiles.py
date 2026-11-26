@@ -2,6 +2,7 @@
 
 import re
 import struct
+import sys
 from pathlib import Path
 
 import bmesh
@@ -9,20 +10,10 @@ import bpy
 from mathutils import Vector
 
 
-def material_id(material):
-    name = material.name if material else ""
-    for label, index in (
-        ("Lights", 1),
-        ("Caution", 2),
-        ("Fire", 3),
-        ("Coolant", 4),
-        ("Iron", 5),
-        ("Marker", 6),
-        ("Ember", 7),
-    ):
-        if label in name:
-            return index
-    return 0
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from track_materials import MaterialLibrary
+
+materials = MaterialLibrary()
 
 
 def vertices(root, part):
@@ -42,17 +33,26 @@ def vertices(root, part):
                 bm.to_mesh(mesh)
             finally:
                 bm.free()
-        uv = mesh.uv_layers.active
-        noise_uv = mesh.uv_layers.get("Noise")
-        if uv and mesh.polygons:
-            mesh.calc_tangents(uvmap=uv.name)
+        slots = {}
+        tangent_layer = None
         normal_matrix = basis.inverted().transposed()
         for poly in mesh.polygons:
             loops = list(poly.loop_indices)
-            material = mesh.materials[poly.material_index] if mesh.materials else None
-            surface = material_id(material) + (8 if part.get("GROUND") else 0)
-            if material and "Industrial" in material.name:
-                surface += 16
+            slot = poly.material_index
+            if slot not in slots:
+                mat = (
+                    evaluated.material_slots[slot].material
+                    if evaluated.material_slots
+                    else None
+                )
+                slots[slot] = materials.resolve(mat, mesh)
+            mat_index, layers = slots[slot]
+            uv = mesh.uv_layers[layers[0]] if layers else None
+            noise_uv = mesh.uv_layers[layers[1]] if len(layers) > 1 else None
+            if uv and tangent_layer != uv.name:
+                mesh.calc_tangents(uvmap=uv.name)
+                tangent_layer = uv.name
+            surface = mat_index * 16 + (8 if part.get("GROUND") else 0) + int(noise_uv is not None)
             # Retain the legacy MFace quad diagonal used by flight collisions.
             if len(loops) == 4 and 0 in poly.vertices[2:]:
                 loops = loops[2:] + loops[:2]
@@ -67,11 +67,11 @@ def vertices(root, part):
                 )
                 position = transform @ mesh.vertices[loop.vertex_index].co
                 tex = uv.uv[index].vector if uv else (position.x, position.y)
-                noise = noise_uv.uv[index].vector if noise_uv else tex
+                noise = noise_uv.uv[index].vector if noise_uv else ()
                 tangent = basis @ (loop.tangent if uv else Vector((1, 0, 0)))
                 sign = loop.bitangent_sign if uv else 1.0
                 yield struct.pack(
-                    "<15f",
+                    "<15f" if noise_uv else "<13f",
                     *position,
                     *normal.normalized(),
                     *tex,
@@ -174,6 +174,8 @@ for obj in tiles:
     if not exits or any(name not in entries for name in exits):
         raise ValueError(obj.name + " needs selectable tiles for every exit")
 with Path("generated/track.bin").open("wb") as out:
+    out.write(b"TRK2")
     out.write(struct.pack("<I", len(tiles)))
     for tile in tiles:
         write_tile(tile, out)
+materials.save()

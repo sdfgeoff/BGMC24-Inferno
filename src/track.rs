@@ -78,6 +78,10 @@ fn read_name(data: &mut &'static [u8]) -> &'static str {
 }
 
 fn load(mut data: &'static [u8]) -> Vec<Tile> {
+    let compact_uv = data.starts_with(b"TRK2");
+    if compact_uv {
+        data = &data[4..];
+    }
     let n = u32::from_le_bytes(word(&mut data));
     (0..n)
         .map(|_| {
@@ -107,13 +111,24 @@ fn load(mut data: &'static [u8]) -> Vec<Tile> {
             let count = u32::from_le_bytes(word(&mut data));
             let mut f = || f32::from_le_bytes(word(&mut data));
             let mesh: Vec<Vertex> = (0..count)
-                .map(|_| Vertex {
-                    pos: [f(), f(), f()],
-                    normal: [f(), f(), f()],
-                    uv: [f(), f()],
-                    material: f(),
-                    noise_uv: [f(), f()],
-                    tangent: [f(), f(), f(), f()],
+                .map(|_| {
+                    let pos = [f(), f(), f()];
+                    let normal = [f(), f(), f()];
+                    let uv = [f(), f()];
+                    let material = f();
+                    let noise_uv = if !compact_uv || material as u32 & 1 != 0 {
+                        [f(), f()]
+                    } else {
+                        uv
+                    };
+                    Vertex {
+                        pos,
+                        normal,
+                        uv,
+                        material,
+                        noise_uv,
+                        tangent: [f(), f(), f(), f()],
+                    }
                 })
                 .collect();
             let count = u32::from_le_bytes(word(&mut data));
@@ -156,7 +171,7 @@ impl Segment {
         for f in self
             .mesh
             .chunks_exact(3)
-            .filter(|f| f[0].material as u8 & 8 != 0)
+            .filter(|f| f[0].material as u32 & 8 != 0)
         {
             let [a, b, c] = std::array::from_fn(|i| Vec3::from(f[i].pos));
             let e = b - a;
@@ -469,7 +484,7 @@ impl Track {
                     continue;
                 }
                 let normal = if len > 1e-6 { delta / len } else { n };
-                let group = (face[0].material as u8 & 8 != 0) as usize;
+                let group = (face[0].material as u32 & 8 != 0) as usize;
                 if deepest[group].is_none_or(|(_, d)| len < d) {
                     deepest[group] = Some((normal, len));
                 }

@@ -4,12 +4,12 @@ precision highp float;
 
 varying vec3 P, N;
 varying vec2 U, V;
-varying float M;
+uniform vec4 baseFinish, emission, properties, layers;
 varying vec4 T;
 uniform mat4 lamp_matrix;
-uniform sampler2D shadowmap, surface, bump, lamps, caution, plate, enamel, relief;
+uniform sampler2D shadowmap, surface, bump, lamps;
 uniform vec4 eye, light, fixtures[12], fixtureColors[12];
-vec3 linearize(vec3 c) { return pow((c + 0.055) / 1.055, vec3(2.4)); }
+vec3 linearize(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(.04045), c)); }
 vec3 displayColor(vec3 c) {
     return mix(12.92 * c, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - 0.055,
                step(vec3(0.0031308), c));
@@ -19,48 +19,27 @@ void main() {
     float d = length(ray);
     vec3 dir = ray / max(d, 0.001);
     vec2 uv = vec2(U.x, -U.y), v = vec2(V.x, -V.y);
-    float material = floor(M + .5);
-    float mat = mod(material, 8.);
-    vec3 tex = texture2D(bump, v).rgb * 2. - 1.;
-    bool metal = material >= 16. && (mat == 0. || mat == 4. || mat == 5.);
-    vec2 finishUV = mat == 4. ? uv * vec2(.7, 1.) : uv * .55;
-    if (metal) {
-        vec4 slopes = texture2D(relief, finishUV);
-        vec2 xy = (mat == 4. ? slopes.ba : slopes.rg) * 2. - 1.;
-        tex = vec3(xy, sqrt(max(.001, 1. - dot(xy, xy))));
+    vec3 baseTex = texture2D(surface, mix(uv, v, layers.x)).rgb;
+    vec3 emitTex = texture2D(lamps, mix(uv, v, layers.y)).rgb;
+    vec3 wall = baseFinish.rgb * mix(baseTex, linearize(baseTex), properties.z);
+    vec3 emit = emission.rgb * emission.a * mix(emitTex, linearize(emitTex), properties.w);
+    vec3 n = gl_FrontFacing ? -normalize(N) : normalize(N);
+    if (properties.y > 0.) {
+        vec3 raw = texture2D(bump, uv).rgb;
+        vec3 mapped = mix(raw, linearize(raw), layers.z) * 2. - 1.;
+        vec3 tangent = normalize(T.xyz - n * dot(n, T.xyz));
+        vec3 bitangent = T.w * cross(normalize(N), tangent);
+        vec3 perturbation = tangent * mapped.x + bitangent * mapped.y;
+        n = normalize(n * mix(1., mapped.z, min(properties.y, 1.)) +
+                      (gl_FrontFacing ? -1. : 1.) * properties.y * perturbation);
     }
-    tex.x *= -1.;
-    vec3 faceNormal = gl_FrontFacing ? -normalize(N) : normalize(N);
-    vec3 tang = normalize(T.xyz);
-    vec3 n = normalize(mix(
-        faceNormal,
-        normalize(tang * tex.x + T.w * cross(faceNormal, tang) * tex.y + faceNormal * tex.z),
-        metal ? .85 : (mat < 1.5 ? (mat < 0.5 ? 0.25 : 0.3) : 0.)));
     float ndl = max(0., dot(n, dir));
     float cosAngle = dot(normalize(light.yzw), dir);
     float visibility = cosAngle * smoothstep(0.5, 1., cosAngle) / (1. + d * d / 25.);
-    vec3 noise = linearize(texture2D(surface, v).rgb);
-    vec3 wall = mix(vec3(0.8), noise, 0.2);
-    vec3 emit = vec3(0.);
-    if (mat > 1.5 && mat < 2.5)
-        wall = linearize(texture2D(caution, uv).rgb);
-    if (mat > 0.5 && mat < 1.5) {
-        float mask = dot(texture2D(lamps, uv).rgb, vec3(.35, .45, .2));
-        wall = mix(vec3(.8), linearize(texture2D(surface, uv).rgb), .2) + mask;
-        emit = wall * mask;
-    }
-    if (material >= 16.) {
-        vec3 panel = linearize(texture2D(plate, finishUV).rgb);
-        if (mat == 0.) wall = panel * 1.5;
-        if (mat == 4.) wall = linearize(texture2D(enamel, finishUV).rgb) * 1.55;
-        if (mat == 5.) wall = panel * vec3(.68,.76,.82);
-        if (mat == 6.) {
-            // Recessed diffuser ribs remain visible close to the fixture.
-            emit = vec3(.76,.95,1.) * (.77 + .23 * smoothstep(.07,.14,abs(fract(uv.x * 14.)-.5)));
-        }
-        if (mat == 7.) emit = vec3(.95,.13,.015);
-    }
-    float spec = 0.5 * pow(ndl, 50.) / (0.1 + ndl);
+    float gloss = clamp(2. / max(.004, pow(baseFinish.a, 4.)) - 2., 1., 500.);
+    vec3 specColor = mix(vec3(.04), wall, properties.x);
+    wall *= 1. - properties.x;
+    vec3 spec = specColor * pow(ndl, gloss) * (gloss + 2.) * .125;
     if (light.x > 0.5) {
         vec4 sc = lamp_matrix * vec4(P, 1.);
         vec3 lookup = sc.xyz / sc.w * 0.5 + 0.5;
@@ -86,10 +65,9 @@ void main() {
                 vec3 L = toLamp * inversesqrt(max(.0001, r2));
                 vec3 H = normalize(L - dir);
                 float incidence = max(0., dot(-n, L));
-                float gloss = mat == 4. ? 48. : 17.;
                 float highlight = pow(max(0., dot(-n, H)), gloss) * (gloss + 2.) * .012;
                 float falloff = (1. - smoothstep(25., 49., r2)) / (.5 + r2);
-                fixtureLight += (wall + highlight) * (incidence * falloff * intensity);
+                fixtureLight += (wall + specColor * highlight) * (incidence * falloff * intensity);
             }
             if (eye.w > 1.5) {
                 // Length of the visible camera ray inside a small pool of haze.
@@ -103,11 +81,6 @@ void main() {
         }
         c += fixtureLight + scatter;
     }
-    if (mat == 3.)
-        c = clamp(vec3(.23301275, .103867, .05822) +
-                      dot(texture2D(surface, uv).rgb, vec3(.35, .45, .2)) *
-                          (2. * linearize(vec3(.651535, .684915, .0409534)) - 1.),
-                  0., 1.);
     float horizon = 1. - smoothstep(80., 99., dot(ray, light.yzw));
     gl_FragColor = vec4(displayColor(max(vec3(0.), c * horizon)), 1.);
 }
