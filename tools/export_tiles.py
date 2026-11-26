@@ -4,6 +4,7 @@ import re
 import struct
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -30,6 +31,17 @@ def vertices(root, part):
     evaluated = part.evaluated_get(bpy.context.evaluated_depsgraph_get())
     mesh = evaluated.to_mesh()
     try:
+        if any(len(p.vertices) > 4 for p in mesh.polygons):
+            # Tangents require triangles or quads. Tessellate the export copy.
+            bm = bmesh.new()
+            try:
+                bm.from_mesh(mesh)
+                bmesh.ops.triangulate(
+                    bm, faces=[f for f in bm.faces if len(f.verts) > 4]
+                )
+                bm.to_mesh(mesh)
+            finally:
+                bm.free()
         uv = mesh.uv_layers.active
         noise_uv = mesh.uv_layers.get("Noise")
         if uv and mesh.polygons:
@@ -37,8 +49,6 @@ def vertices(root, part):
         normal_matrix = basis.inverted().transposed()
         for poly in mesh.polygons:
             loops = list(poly.loop_indices)
-            if len(loops) not in (3, 4):
-                raise ValueError("Triangulate n-gons before exporting " + part.name)
             material = mesh.materials[poly.material_index] if mesh.materials else None
             surface = material_id(material) + (8 if part.get("GROUND") else 0)
             if material and "Industrial" in material.name:
