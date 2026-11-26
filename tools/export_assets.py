@@ -86,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", metavar="TARGET", help=", ".join(TARGETS))
     parser.add_argument("--blender", default=os.getenv("BLENDER", "blender"))
+    parser.add_argument("--legacy-blender", default=os.getenv("BLENDER279"))
     parser.add_argument("--player", default=os.getenv("BLENDERPLAYER"))
     parser.add_argument(
         "--check",
@@ -96,21 +97,31 @@ def main():
     targets = args.targets or TARGETS
     if set(targets) - set(TARGETS):
         parser.error("valid targets are " + ", ".join(TARGETS))
-    if set(targets) - {"textures"}:
-        blender = executable(args.blender)
+    binaries = {}
+    player = None
+    if "track" in targets:
+        modern = executable(args.blender)
         version = subprocess.check_output(
-            [blender, "--version"], text=True
+            [modern, "--version"], text=True
+        ).splitlines()[0]
+        if not version.startswith("Blender 5."):
+            parser.error("track export requires Blender 5.x; found " + version)
+        binaries["track"] = modern
+    if {"hud", "menu"}.intersection(targets):
+        legacy = executable(
+            args.legacy_blender
+            or (args.blender if "track" not in targets else "blender-2.79b")
+        )
+        version = subprocess.check_output(
+            [legacy, "--version"], text=True
         ).splitlines()[0]
         if not version.startswith("Blender 2.79"):
-            parser.error(
-                "these material and mesh exporters require Blender 2.79b; found "
-                + version
+            parser.error("HUD and menu export require Blender 2.79b; found " + version)
+        binaries.update(hud=legacy, menu=legacy)
+        if "menu" in targets:
+            player = executable(
+                args.player or str(Path(legacy).with_name("blenderplayer"))
             )
-        player = (
-            executable(args.player or str(Path(blender).with_name("blenderplayer")))
-            if "menu" in targets
-            else None
-        )
     work = ROOT / ".work"
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="export-", dir=work) as staging:
@@ -121,7 +132,7 @@ def main():
             if target == "textures":
                 export_textures(output)
             else:
-                export_scene(target, blender, player, stage)
+                export_scene(target, binaries[target], player, stage)
         changed = []
         for path in sorted(output.iterdir()):
             dest = ROOT / "assets" / path.name

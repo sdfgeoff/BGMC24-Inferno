@@ -1,4 +1,4 @@
-"""Export authored tunnel tiles in their stable course order (Blender 2.79b)."""
+"""Export authored tunnel tiles in their stable course order (Blender 5.x)."""
 
 import re
 import struct
@@ -25,48 +25,53 @@ def material_id(material):
 
 
 def vertices(root, part):
-    transform = root.matrix_world.inverted() * part.matrix_world
+    transform = root.matrix_world.inverted() @ part.matrix_world
     basis = transform.to_3x3()
-    mesh = part.to_mesh(bpy.context.scene, True, "PREVIEW")
+    evaluated = part.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.to_mesh()
     try:
-        if any(len(p.vertices) > 4 for p in mesh.polygons):
-            raise ValueError("Triangulate n-gons before exporting " + part.name)
-        # Blender rotates some quad corners when tessellating. Match its
-        # ordering to retain the same diagonal for rendering and collisions.
-        mesh.calc_tessface()
-        uv = mesh.tessface_uv_textures.active
-        noise_uv = mesh.tessface_uv_textures.get("Noise")
-        if uv:
-            mesh.calc_tangents()
-        for face in mesh.tessfaces:
-            material = mesh.materials[face.material_index] if mesh.materials else None
-            surface = material_id(material) + (
-                8 if "GROUND" in part.game.properties else 0
-            )
+        uv = mesh.uv_layers.active
+        noise_uv = mesh.uv_layers.get("Noise")
+        if uv and mesh.polygons:
+            mesh.calc_tangents(uvmap=uv.name)
+        normal_matrix = basis.inverted().transposed()
+        for poly in mesh.polygons:
+            loops = list(poly.loop_indices)
+            if len(loops) not in (3, 4):
+                raise ValueError("Triangulate n-gons before exporting " + part.name)
+            material = mesh.materials[poly.material_index] if mesh.materials else None
+            surface = material_id(material) + (8 if part.get("GROUND") else 0)
             if material and "Industrial" in material.name:
                 surface += 16
-            normal_matrix = basis.inverted().transposed()
-            corners = (0, 1, 2) if len(face.vertices) == 3 else (0, 1, 2, 0, 2, 3)
+            # Retain the legacy MFace quad diagonal used by flight collisions.
+            if len(loops) == 4 and 0 in poly.vertices[2:]:
+                loops = loops[2:] + loops[:2]
+            corners = (0, 1, 2) if len(loops) == 3 else (0, 1, 2, 0, 2, 3)
             for corner in corners:
-                poly = mesh.polygons[face.index]
-                index = poly.loop_indices[
-                    list(poly.vertices).index(face.vertices[corner])
-                ]
+                index = loops[corner]
                 loop = mesh.loops[index]
-                normal = (
-                    normal_matrix
-                    * (loop.normal if face.use_smooth and uv else face.normal)
-                ).normalized()
-                position = transform * mesh.vertices[loop.vertex_index].co
-                tex = uv.data[face.index].uv[corner] if uv else (position.x, position.y)
-                noise = noise_uv.data[face.index].uv[corner] if noise_uv else tex
-                tangent = basis * (loop.tangent if uv else Vector((1, 0, 0)))
+                normal = normal_matrix @ (
+                    mesh.corner_normals[index].vector
+                    if poly.use_smooth
+                    else poly.normal
+                )
+                position = transform @ mesh.vertices[loop.vertex_index].co
+                tex = uv.uv[index].vector if uv else (position.x, position.y)
+                noise = noise_uv.uv[index].vector if noise_uv else tex
+                tangent = basis @ (loop.tangent if uv else Vector((1, 0, 0)))
                 sign = loop.bitangent_sign if uv else 1.0
                 yield struct.pack(
-                    "<15f", *position, *normal, *tex, surface, *noise, *tangent, sign
+                    "<15f",
+                    *position,
+                    *normal.normalized(),
+                    *tex,
+                    surface,
+                    *noise,
+                    *tangent,
+                    sign,
                 )
     finally:
-        bpy.data.meshes.remove(mesh)
+        evaluated.to_mesh_clear()
 
 
 def write_name(name, out):
@@ -89,7 +94,7 @@ def write_tile(tile, out):
     out.write(bytes([len(portals)]))
     for portal in portals:
         write_name(portal["interface"], out)
-        transform = tile.matrix_world.inverted() * portal.matrix_world
+        transform = tile.matrix_world.inverted() @ portal.matrix_world
         out.write(struct.pack("<16f", *(v for col in transform.col for v in col)))
         if portal.type != "MESH" or len(portal.data.polygons) != 1:
             raise ValueError(portal.name + " needs a single convex XZ face")
