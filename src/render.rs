@@ -65,7 +65,7 @@ pub struct Renderer {
     hud: Pipeline,
     post: Pipeline,
     b: Bindings,
-    walls: [TextureId; 6],
+    walls: [TextureId; 7],
     paper: TextureId,
     options: TextureId,
     target: Option<(RenderPass, TextureId, TextureId, u32, u32)>,
@@ -104,6 +104,10 @@ impl Renderer {
                 &mut *g,
                 include_bytes!("../artwork/textures/coolant_enamel.png"),
             ),
+            texture(
+                &mut *g,
+                include_bytes!("../artwork/textures/industrial_normals.png"),
+            ),
         ];
         for &texture in &walls {
             g.texture_generate_mipmaps(texture);
@@ -128,6 +132,7 @@ impl Renderer {
                 "caution",
                 "plate",
                 "enamel",
+                "relief",
                 "shadowmap",
             ],
             PipelineParams {
@@ -285,10 +290,9 @@ impl Renderer {
         let (p, c, d, ..) = self.target.unwrap();
         let eye = game.pos;
         let view = Mat4::look_to_rh(eye, game.ori * Vec3::Y, game.ori * Vec3::Z);
-        let mut u = (Mat4::perspective_rh_gl(2. * (1f32 / 1.4917).atan(), 16. / 9., 0.1, 100.)
-            * view)
-            .to_cols_array()
-            .to_vec();
+        let camera =
+            Mat4::perspective_rh_gl(2. * (1f32 / 1.4917).atan(), 16. / 9., 0.1, 100.) * view;
+        let mut u = camera.to_cols_array().to_vec();
         u.extend([
             eye.x,
             eye.y,
@@ -314,10 +318,12 @@ impl Renderer {
         });
         let mut v = std::mem::take(&mut self.verts);
         v.clear();
-        for s in game.track.visible_segments() {
-            v.extend_from_slice(&s.mesh);
-        }
         let lamp = Mat4::perspective_rh_gl(std::f32::consts::PI * 2. / 3., 1., 0.5, 40.) * view;
+        for s in game.track.visible_segments() {
+            if s.in_frustum(camera) || (settings.shading && s.in_frustum(lamp)) {
+                v.extend_from_slice(&s.mesh);
+            }
+        }
         u.extend(lamp.to_cols_array());
         if settings.shading {
             self.g.begin_pass(
@@ -343,7 +349,7 @@ impl Renderer {
             }
         }
         self.g
-            .begin_pass(Some(p), PassAction::clear_color(0.05, 0.05, 0.05, 1.));
+            .begin_pass(Some(p), PassAction::clear_color(0., 0., 0., 1.));
         self.b.images = self.walls.to_vec();
         self.b.images.push(self.shadow_targets[2].1);
         self.submit(self.world, &v, &u);

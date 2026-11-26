@@ -14,7 +14,6 @@ pub struct Vertex {
 struct Tile {
     entry: &'static str,
     gates: Vec<Gate>,
-    guided_deck: bool,
     mesh: Vec<Vertex>,
 }
 
@@ -75,9 +74,8 @@ fn load() -> Vec<Tile> {
     (0..n)
         .map(|_| {
             let entry = interface(&mut data);
-            let guided_deck = data[0] != 0;
-            let exits = data[1];
-            data = &data[2..];
+            let exits = data[0];
+            data = &data[1..];
             let gates = (0..exits)
                 .map(|_| {
                     let profile = interface(&mut data);
@@ -109,12 +107,7 @@ fn load() -> Vec<Tile> {
                     tangent: [f(), f(), f(), f()],
                 })
                 .collect();
-            Tile {
-                entry,
-                guided_deck,
-                gates,
-                mesh,
-            }
+            Tile { entry, gates, mesh }
         })
         .collect()
 }
@@ -128,7 +121,6 @@ pub struct Segment {
     min: Vec3,
     max: Vec3,
     pub mesh: Vec<Vertex>,
-    guided_deck: bool,
 }
 impl Segment {
     fn deck_below(&self, position: Vec3, direction: Vec3, mut nearest: f32) -> Option<(f32, Vec3)> {
@@ -160,6 +152,19 @@ impl Segment {
             }
         }
         result.map(|normal| (nearest, normal))
+    }
+    pub fn in_frustum(&self, clip: Mat4) -> bool {
+        let center = (self.min + self.max) * 0.5;
+        let half = (self.max - self.min) * 0.5;
+        let rows = clip.transpose();
+        [rows.x_axis, rows.y_axis, rows.z_axis].iter().all(|axis| {
+            [rows.w_axis + *axis, rows.w_axis - *axis]
+                .iter()
+                .all(|plane| {
+                    let n = plane.truncate();
+                    n.dot(center) + plane.w + n.abs().dot(half) >= 0.
+                })
+        })
     }
     fn near(&self, p: Vec3, radius: f32) -> bool {
         p.cmpge(self.min - Vec3::splat(radius)).all()
@@ -200,11 +205,11 @@ impl Segment {
                 .iter()
                 .fold(Vec3::splat(f32::NEG_INFINITY), |v, p| v.max(p.pos.into())),
             mesh,
-
-            guided_deck: tile.guided_deck,
         }
     }
 }
+const PREVIEW_DISTANCE: f32 = 125.;
+
 pub struct Track {
     tiles: Vec<Tile>,
     pub segments: VecDeque<Segment>,
@@ -258,19 +263,47 @@ impl Track {
         next.lineage = lineage;
         next
     }
+    // The camera far plane is 100. Preview every reachable exit, including
+    // nested forks, until its travel distance exceeds the visible corridor.
+    fn preview_arm(&self, parent: &Segment, slot: usize, remaining: f32, out: &mut Vec<Segment>) {
+        let next = self.child(parent, slot);
+        let origin = next.start.w_axis.truncate();
+        for (slot, gate) in next.gates.iter().enumerate() {
+            let length = gate.frame.w_axis.truncate().distance(origin);
+            if length < remaining {
+                self.preview_arm(&next, slot, remaining - length.max(0.1), out);
+            }
+        }
+        out.push(next);
+    }
     fn extend(&mut self) {
-        while self.segments.len() <= self.current + 35 {
+        let mut distance: f32 = self
+            .segments
+            .iter()
+            .skip(self.current + 1)
+            .map(|s| {
+                s.gates[s.active_exit]
+                    .frame
+                    .w_axis
+                    .truncate()
+                    .distance(s.start.w_axis.truncate())
+            })
+            .sum();
+        while self.segments.len() <= self.current + 35 || distance < PREVIEW_DISTANCE {
             let parent = self.segments.back().unwrap();
             let active = parent.active_exit;
             let next = self.child(parent, active);
-            let others = (0..parent.gates.len())
-                .filter(|&slot| slot != active)
-                .flat_map(|slot| {
-                    let first = self.child(parent, slot);
-                    let second = self.child(&first, 0);
-                    [first, second]
-                })
-                .collect();
+            distance += next.gates[0]
+                .frame
+                .w_axis
+                .truncate()
+                .distance(next.start.w_axis.truncate());
+            let mut others = Vec::new();
+            for slot in 0..parent.gates.len() {
+                if slot != active {
+                    self.preview_arm(parent, slot, PREVIEW_DISTANCE, &mut others);
+                }
+            }
             self.segments.back_mut().unwrap().alternatives = others;
             self.segments.push_back(next);
         }
@@ -320,13 +353,6 @@ impl Track {
             }
         }
         reversed
-    }
-    pub fn outside_guided_deck(&self, position: Vec3) -> bool {
-        let segment = &self.segments[self.current];
-        segment.guided_deck
-            && segment
-                .deck_below(position, -segment.start.z_axis.truncate(), 10.)
-                .is_none()
     }
     pub fn ground(&self, position: Vec3, orientation: glam::Quat) -> Option<Vec3> {
         let mut angle: f32 = 0.;
@@ -486,7 +512,6 @@ mod tests {
             let reached = &generated.segments[2];
             assert_eq!(reached.mesh.len(), expected.mesh.len());
             assert_eq!(reached.gates[0].profile, expected.gates[0].profile);
-            assert_eq!(reached.guided_deck, expected.guided_deck);
         }
         let fork = isolated_tile(17);
         let room = isolated_tile(21);
@@ -521,17 +546,12 @@ mod tests {
                                 track.contacts(position).is_empty(),
                                 "obstruction at {position}"
                             );
-                            assert!(
-                                !track.outside_guided_deck(position),
-                                "off route at {position}"
-                            );
                         }
                     }
                 }
             }
         }
-        assert!(room.outside_guided_deck(Vec3::new(-2., 5., 0.)));
-        assert!(room.outside_guided_deck(Vec3::new(0., 5., -2.)));
+
         for index in [15, 16, 20] {
             let track = isolated_tile(index);
             let exit = track.segments[0].gates[0].frame;
@@ -560,6 +580,34 @@ mod tests {
             let a = track.tiles[left].gates[0].frame.y_axis;
             let b = track.tiles[right].gates[0].frame.y_axis;
             assert!((a.x + b.x).abs() < 0.0001 && (a.z + b.z).abs() < 0.0001);
+        }
+    }
+
+    #[test]
+    fn preview_reaches_past_the_camera_on_both_arms() {
+        let mut track = isolated_tile(17);
+        track.extend();
+        let fork = &track.segments[0];
+        let mut parent = fork;
+        let mut slot = 1;
+        let mut length = 0.;
+        while length < PREVIEW_DISTANCE {
+            let expected = track.child(parent, slot);
+            parent = fork
+                .alternatives
+                .iter()
+                .find(|s| {
+                    s.depth == expected.depth
+                        && s.lineage == expected.lineage
+                        && s.start == expected.start
+                })
+                .expect("preview ended within camera range");
+            slot = 0;
+            length += parent.gates[slot]
+                .frame
+                .w_axis
+                .truncate()
+                .distance(parent.start.w_axis.truncate());
         }
     }
 

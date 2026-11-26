@@ -86,7 +86,7 @@ def write_tile(tile, out):
             tile.name + " needs consecutive exit_slot values starting at zero"
         )
     write_name(tile.get("interface"), out)
-    out.write(bytes([bool(tile.get("guided_deck")), len(portals)]))
+    out.write(bytes([len(portals)]))
     for portal in portals:
         write_name(portal["interface"], out)
         transform = tile.matrix_world.inverted() * portal.matrix_world
