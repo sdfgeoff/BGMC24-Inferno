@@ -15,7 +15,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: rustup target add --toolchain stable wasm32-unknown-unknown
       - run: tools/build.sh --web-original
       - uses: actions/upload-pages-artifact@v3

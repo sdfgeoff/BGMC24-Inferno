@@ -1,0 +1,3 @@
+# The miniquad loader and the game's JavaScript plugins supply the browser imports.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--import-undefined"]
