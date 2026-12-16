@@ -10,27 +10,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v6
       - run: rustup target add --toolchain stable wasm32-unknown-unknown
       - run: tools/build.sh --web-original
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v6
         with:
-          path: dist/web-original
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    permissions:
-      pages: write
-      id-token: write
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          ref: gh-pages
+          path: published
+      - name: Publish the original-only build
+        working-directory: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rsync -a --delete --exclude=.git ../dist/web-original/ ./
+          touch .nojekyll
+          git add --all
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Publish original tiles from ${GITHUB_SHA}"
+            git push origin HEAD:gh-pages
+          fi
+          # A push with GITHUB_TOKEN does not itself trigger a branch Pages build.
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
