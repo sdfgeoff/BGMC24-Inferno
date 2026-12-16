@@ -163,6 +163,17 @@ tiles = sorted(
     ),
     key=lambda obj: obj.name,
 )
+if "--original-tiles" in sys.argv:
+    # The thirteen roots from the Blender Game Engine release, under their current names.
+    original = {
+        "STARTROOM", "BendDown", "BendLeft", "BendRight", "BendUp",
+        "Straight", "Straight.001", "Straight.002", "ShortStraight", "LongStraight",
+        "Divider", "Square2mToFlatHex", "FlatHexToSquare2m",
+    }
+    tiles = [tile for tile in tiles if tile.name in original]
+    missing = original.difference(tile.name for tile in tiles)
+    if missing:
+        raise ValueError(f"Missing original tiles: {sorted(missing)}")
 names = [obj.name for obj in tiles]
 if names.count("STARTROOM") != 1 or len(names) != len(set(names)):
     raise ValueError(

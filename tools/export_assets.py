@@ -35,7 +35,7 @@ def export_textures(output):
             pixels.save(output / (target + ".png"))
 
 
-def export_scene(target, blender, stage):
+def export_scene(target, blender, stage, original=False):
     script = {
         "track": "export_tiles.py",
         "hud": "export_hud.py",
@@ -52,6 +52,7 @@ def export_scene(target, blender, stage):
             "1",
             "-P",
             str(ROOT / "tools" / script),
+            *(["--", "--original-tiles"] if original else []),
         ],
         cwd=stage,
         env=env,
@@ -111,13 +112,22 @@ def main():
                 export_textures(output)
             else:
                 export_scene(target, blender, stage)
+        if "track" in targets:
+            classic = stage / "original-export"
+            (classic / "generated").mkdir(parents=True)
+            export_scene("track", blender, classic, original=True)
+            (classic / "generated").rename(output / "original")
         changed = []
-        for path in sorted(output.iterdir()):
-            dest = ROOT / "generated" / path.name
+        for path in sorted(output.rglob("*")):
+            if path.is_dir():
+                continue
+            relative = path.relative_to(output)
+            dest = ROOT / "generated" / relative
             if dest.exists() and path.read_bytes() == dest.read_bytes():
                 continue
-            changed.append(path.name)
+            changed.append(str(relative))
             if not args.check:
+                dest.parent.mkdir(parents=True, exist_ok=True)
                 path.replace(dest)
         if changed and args.check:
             raise SystemExit("Regenerate these assets: " + ", ".join(changed))

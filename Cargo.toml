@@ -3,6 +3,9 @@ name = "inferno"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+original-tiles = []
+
 [dependencies]
 glam = "0.29"
 miniquad = "0.4"

@@ -1,6 +1,11 @@
 use glam::{Mat4, Vec2, Vec3};
 use std::collections::VecDeque;
 
+#[cfg(feature = "original-tiles")]
+const TRACK_ASSET: &[u8] = include_bytes!("../generated/original/track.bin");
+#[cfg(not(feature = "original-tiles"))]
+const TRACK_ASSET: &[u8] = include_bytes!("../generated/track.bin");
+
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
 pub struct Vertex {
@@ -266,7 +271,7 @@ pub struct Track {
 }
 impl Track {
     pub fn new(seed: u32) -> Self {
-        Self::named_catalog(seed, load(include_bytes!("../generated/track.bin")))
+        Self::named_catalog(seed, load(TRACK_ASSET))
     }
     fn named_catalog(seed: u32, mut tiles: Vec<Tile>) -> Self {
         tiles.sort_unstable_by_key(|t| t.name);

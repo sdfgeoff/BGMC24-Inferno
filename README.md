@@ -21,6 +21,14 @@ In the options menu, click **Haze** to toggle atmospheric scattering (on by defa
 
 The score screen displays the level seed. With the same build and seed, the tile at each step depends only on the step number and the exit slots chosen at forks. Audio and visual effects have their own state. Changing the tile catalog or its ordering can change an existing seed’s course.
 
+## Original tileset on GitHub Pages
+
+Pushes to `experiment/realtime-fixtures` build and deploy the browser game with
+the 13 original Blender tiles. To reproduce the Pages artifact locally, run
+`tools/build.sh --web-original` and serve `dist/web-original/`. The normal build
+includes the complete catalog. Exporting the Blender track regenerates both
+catalogs and their matching material libraries.
+
 ## Edit and export artwork
 
 Edit all three scenes in **Blender 5.3**. The materials use shader nodes. Keep the scene files together with the adjacent `artwork/textures/` directory so Blender can resolve the relative image and font paths.

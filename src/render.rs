@@ -5,6 +5,11 @@ use crate::{
 use glam::{Mat4, Vec3};
 use miniquad::*;
 
+#[cfg(feature = "original-tiles")]
+const TRACK_ASSET: &[u8] = include_bytes!("../generated/original/track_materials.bin");
+#[cfg(not(feature = "original-tiles"))]
+const TRACK_ASSET: &[u8] = include_bytes!("../generated/track_materials.bin");
+
 // Keep triangle boundaries intact when a scene exceeds one 16-bit index buffer.
 const VERTICES_PER_DRAW: usize = 60_000;
 const HAZE_SCATTERING: f32 = 0.012;
@@ -106,7 +111,7 @@ fn track_materials(g: &mut dyn RenderingBackend) -> Vec<TrackMaterial> {
         input.read_exact(&mut bytes).expect("track material bundle");
         bytes
     }
-    let mut input = include_bytes!("../generated/track_materials.bin").as_slice();
+    let mut input = TRACK_ASSET;
     let white = g.new_texture_from_rgba8(1, 1, &[255; 4]);
     let mut textures = Vec::new();
     for _ in 0..u32::from_le_bytes(word(&mut input)) {
